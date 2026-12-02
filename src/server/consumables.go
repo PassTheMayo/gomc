@@ -202,10 +202,11 @@ func (s *Server) containsFluid(box physics.AABB) bool {
 }
 
 // giveOrDrop puts a stack in a player's inventory, or throws what doesn't
-// fit ahead of the player.
+// fit ahead of the player. Creative players lose what doesn't fit, like
+// vanilla's Inventory.add.
 func (s *Server) giveOrDrop(p *Player, stack item.Stack) {
 	p.mu.Lock()
-	rest, changed := p.inventory.Add(stack, false)
+	rest, changed := p.inventory.Add(stack, p.GameMode() == packet.GameModeCreative)
 	p.mu.Unlock()
 
 	p.sendSlots(changed)

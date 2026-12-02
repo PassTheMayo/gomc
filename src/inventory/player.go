@@ -1,6 +1,8 @@
 package inventory
 
 import (
+	"slices"
+
 	"main/src/item"
 	"main/src/registry"
 	"main/src/storage"
@@ -18,6 +20,9 @@ const (
 	// MenuSize is the number of slots in the player's inventory menu.
 	MenuSize = 46
 )
+
+// armorSlots are the equipment slots of the armor inventory slots, in order.
+var armorSlots = []item.EquipmentSlot{item.SlotFeet, item.SlotLegs, item.SlotChest, item.SlotHead}
 
 var (
 	itemRegistry = registry.MustGet(registry.Item)
@@ -84,6 +89,32 @@ func (p *Player) MainHand() item.Stack {
 // OffHand returns the stack in the off hand.
 func (p *Player) OffHand() item.Stack {
 	return p.slots.Get(offHandSlot)
+}
+
+// equipmentSlot returns the inventory slot holding an equipment slot's item.
+func (p *Player) equipmentSlot(slot item.EquipmentSlot) int {
+	switch slot {
+	case item.SlotMainHand:
+		return p.selected
+	case item.SlotOffHand:
+		return offHandSlot
+	}
+
+	return armorStart + slices.Index(armorSlots, slot)
+}
+
+// Equipment returns the stack held or worn in a player equipment slot.
+func (p *Player) Equipment(slot item.EquipmentSlot) item.Stack {
+	return p.slots.Get(p.equipmentSlot(slot))
+}
+
+// SetEquipment puts a stack in a player equipment slot and returns the menu
+// slot that changed.
+func (p *Player) SetEquipment(slot item.EquipmentSlot, s item.Stack) int {
+	i := p.equipmentSlot(slot)
+	p.slots.Set(i, s)
+
+	return MenuSlot(i)
 }
 
 // HandSlot returns the menu slot of the selected hotbar slot or, if off, of

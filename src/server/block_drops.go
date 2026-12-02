@@ -13,10 +13,16 @@ import (
 // is what broke it, empty for a block destroyed along with another, and
 // byEntity reports whether a player broke it.
 func (s *Server) dropBlockLoot(pos packet.BlockPos, state block.StateID, tool item.Stack, byEntity bool) {
+	var breaker *loot.Entity
+
+	if byEntity {
+		breaker = &loot.Entity{Type: playerEntityType}
+	}
+
 	ctx := &loot.Context{
-		State:    state,
-		Tool:     tool,
-		ByEntity: byEntity,
+		State: state,
+		Tool:  tool,
+		This:  breaker,
 		BlockAt: func(dx, dy, dz int) block.StateID {
 			s, _ := s.world.Block(int(pos.X)+dx, int(pos.Y)+dy, int(pos.Z)+dz)
 

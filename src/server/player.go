@@ -5,11 +5,14 @@ import (
 	"sync/atomic"
 	"time"
 
+	"main/src/attribute"
 	"main/src/damage"
 	"main/src/entity"
 	"main/src/food"
 	"main/src/inventory"
+	"main/src/item"
 	"main/src/packet"
+	"main/src/physics"
 	"main/src/profile"
 	"main/src/storage"
 	"main/src/text"
@@ -63,6 +66,23 @@ type Player struct {
 	deathLocation   *packet.GlobalPos
 	loading         int32
 	awaitingRespawn bool
+
+	// Combat state: the player's attributes and the equipment they were last
+	// brought up to date with, the ticks since it last attacked or switched
+	// weapons, which charge its attacks, the velocity knockback gives it,
+	// whether the client must be told that velocity, how far the client moved
+	// in its last tick, and the entity ID of the player that last hurt it,
+	// remembered for a while to credit its death to.
+	attributes       *attribute.Map
+	lastEquipment    map[item.EquipmentSlot]item.Stack
+	attackStrength   int32
+	lastMainHand     item.Stack
+	velocity         physics.Vec3
+	syncVelocity     bool
+	knownMovement    physics.Vec3
+	movedThisTick    bool
+	lastHurtBy       int32
+	lastHurtByMemory int32
 }
 
 // snapshot is a consistent copy of the state other players can observe.

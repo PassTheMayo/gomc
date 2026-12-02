@@ -121,7 +121,7 @@ func (s *Server) handleUseItem(p *Player, pk *packet.UseItem) {
 	u := itemUse{hand: pk.Hand, stack: stack, remaining: ticks, behavior: b}
 
 	if ticks <= 0 {
-		s.finishItemUse(p, u)
+		s.completeItemUse(p, u)
 		return
 	}
 
@@ -176,12 +176,17 @@ func (s *Server) tickItemUse(p *Player) {
 	}
 }
 
-// finishItemUse completes using an item, like vanilla's completeUsingItem:
-// the client stops its animation, and the hand gets the stack the item turns
-// into, unless the player swapped it for another stack meanwhile.
+// finishItemUse completes using an item whose use time is up, like vanilla's
+// completeUsingItem: the client stops its animation, and the item takes
+// effect.
 func (s *Server) finishItemUse(p *Player, u itemUse) {
 	p.Send(&packet.EntityEvent{EntityID: p.EntityID, Event: packet.EntityEventUseItemComplete})
+	s.completeItemUse(p, u)
+}
 
+// completeItemUse makes a used item take effect: the hand gets the stack the
+// item turns into, unless the player swapped it for another stack meanwhile.
+func (s *Server) completeItemUse(p *Player, u itemUse) {
 	p.mu.Lock()
 	same := item.Equal(p.handStack(u.hand), u.stack)
 	p.using = itemUse{}

@@ -407,6 +407,13 @@ func (p *PlayerAbilitiesUpdate) Decode(r *protocol.Reader) {
 	p.WalkingSpeed = r.Float()
 }
 
+// ClientTickEnd marks the end of a client tick, after the movement it sent
+// during the tick.
+type ClientTickEnd struct{}
+
+func (p *ClientTickEnd) Encode(*protocol.Writer) {}
+func (p *ClientTickEnd) Decode(*protocol.Reader) {}
+
 // PlayerLoaded signals that the client finished loading the world.
 type PlayerLoaded struct{}
 

@@ -54,10 +54,12 @@ var (
 
 	PlayServerbound = newTable("play/serverbound", map[int32]Packet{
 		0x00: (*AcceptTeleportation)(nil),
+		0x01: (*Attack)(nil),
 		0x07: (*ChatCommand)(nil),
 		0x09: (*Chat)(nil),
 		0x0B: (*ChunkBatchReceived)(nil),
 		0x0C: (*ClientCommand)(nil),
+		0x0D: (*ClientTickEnd)(nil),
 		0x0E: (*ClientInformation)(nil),
 		0x12: (*ContainerClick)(nil),
 		0x13: (*ContainerClose)(nil),
@@ -81,6 +83,7 @@ var (
 
 	PlayClientbound = newTable("play/clientbound", map[int32]Packet{
 		0x01: (*AddEntity)(nil),
+		0x02: (*Animate)(nil),
 		0x04: (*BlockChangedAck)(nil),
 		0x08: (*BlockUpdate)(nil),
 		0x0B: (*ChunkBatchFinished)(nil),
@@ -95,8 +98,10 @@ var (
 		0x23: (*EntityPositionSync)(nil),
 		0x26: (*ForgetLevelChunk)(nil),
 		0x27: (*GameEvent)(nil),
+		0x2B: (*HurtAnimation)(nil),
 		0x2D: (*KeepAlive)(nil),
 		0x2E: (*LevelChunkWithLight)(nil),
+		0x30: (*LevelParticles)(nil),
 		0x32: (*Login)(nil),
 		0x36: (*MoveEntityPos)(nil),
 		0x37: (*MoveEntityPosRot)(nil),
@@ -116,6 +121,7 @@ var (
 		0x63: (*SetDefaultSpawnPosition)(nil),
 		0x65: (*SetEntityData)(nil),
 		0x67: (*SetEntityMotion)(nil),
+		0x68: (*SetEquipment)(nil),
 		0x6A: (*SetHealth)(nil),
 		0x6B: (*SetHeldSlot)(nil),
 		0x73: (*SetTime)(nil),
@@ -123,5 +129,6 @@ var (
 		0x7B: (*SwingAnimation)(nil),
 		0x7C: (*SystemChat)(nil),
 		0x7F: (*TakeItemEntity)(nil),
+		0x86: (*UpdateAttributes)(nil),
 	})
 )

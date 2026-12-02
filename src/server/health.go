@@ -34,6 +34,10 @@ type vitals struct {
 	sent           bool
 }
 
+// killCreditTicks is how long a player remembers the player that last hurt
+// it, to credit its death to.
+const killCreditTicks = 100
+
 // registerHealth runs the cooldown after each hit and the death animation,
 // and keeps players' health and hunger bars up to date.
 func (s *Server) registerHealth() {
@@ -51,6 +55,13 @@ func (s *Server) tickHealth(p *Player) {
 	p.mu.Lock()
 	animationEnded := p.health.Tick()
 	p.combat.Recheck(s.gameTime.Load(), !p.health.Dead())
+
+	if p.lastHurtByMemory > 0 {
+		p.lastHurtByMemory--
+	} else {
+		p.lastHurtBy = 0
+	}
+
 	current := vitals{health: p.health.Current, food: p.food.Level, saturationZero: p.food.Saturation == 0, sent: true}
 	changed := current != p.sentVitals
 	p.sentVitals = current
@@ -66,12 +77,14 @@ func (s *Server) tickHealth(p *Player) {
 	}
 }
 
-// hurt deals damage to a player like vanilla's Player.hurtServer and reports
-// whether it took any. Players still loading the world, the dead, and
-// creative and spectator players, unless the damage bypasses invulnerability,
-// take none, and for a while after a hit only harder damage gets through.
-// Everyone who sees the player sees it flinch; others hear it, as its own
-// client plays the sound. Players whose health runs out die.
+// hurt deals damage to a player like vanilla's LivingEntity.hurtServer and
+// reports whether it took any. Players still loading the world, the dead,
+// and creative and spectator players, unless the damage bypasses
+// invulnerability, take none, and for a while after a hit only harder damage
+// gets through. Armor and protection enchantments soften the damage, wearing
+// the armor out. Everyone who sees the player sees it flinch; others hear
+// it, as its own client plays the sound. A hit from an attacker knocks the
+// player back. Players whose health runs out die.
 func (s *Server) hurt(p *Player, source damage.Source, amount float32) bool {
 	snap := p.snapshot()
 	inWater := s.touchingFluid(snap.box(), false)
@@ -103,36 +116,76 @@ func (s *Server) hurt(p *Player, source damage.Source, amount float32) bool {
 		return false
 	}
 
-	// Armor and absorption, which would soften the damage here, don't
-	// exist yet.
-	if !invulnerable {
-		p.food.AddExhaustion(source.Type.Exhaustion)
+	// Absorption, which would soften the damage further, doesn't exist yet.
+	taken, worn := p.absorbDamage(source, taken, newRand())
+
+	if taken > 0 {
+		if !invulnerable {
+			p.food.AddExhaustion(source.Type.Exhaustion)
+		}
+
+		location := p.lastClimbable
+
+		if location == "" && inWater {
+			location = damage.FallWater
+		}
+
+		p.combat.Record(source, taken, location, p.fallDistance, s.gameTime.Load())
+		p.health.Damage(taken)
 	}
 
-	location := p.lastClimbable
-
-	if location == "" && inWater {
-		location = damage.FallWater
+	if a := source.Attacker; a != nil && a.Player {
+		p.lastHurtBy, p.lastHurtByMemory = a.ID, killCreditTicks
 	}
 
-	p.combat.Record(source, taken, location, p.fallDistance, s.gameTime.Load())
-	p.health.Damage(taken)
 	died := p.health.Dead()
 
 	var message text.Component
 
 	if died {
-		message = p.combat.DeathMessage(p.displayName())
+		message = p.combat.DeathMessage(p.displayName(), s.killCredit(p.lastHurtBy))
+	}
+
+	// Hits that land knock the player back from where they came from, and its
+	// client is told the velocity this leaves it with.
+	var x, z float64
+	knocked := full && !source.Is(damage.TagNoKnockback)
+
+	if from, ok := source.Position(); ok {
+		x, z = from.X-snap.X, from.Z-snap.Z
+	}
+
+	if full && !source.Is(damage.TagNoImpact) {
+		p.syncVelocity = true
+	}
+
+	if knocked {
+		p.knockback(0.4, x, z)
 	}
 
 	p.mu.Unlock()
 
+	s.announceWear(p, worn)
 	pos := physics.Vec3{X: snap.X, Y: snap.Y, Z: snap.Z}
 
 	if full {
 		event := &packet.DamageEvent{EntityID: p.EntityID, DamageType: source.Type.ID}
+
+		if source.Attacker != nil {
+			event.CauseID = source.Attacker.ID
+		}
+
+		if source.Direct != nil {
+			event.DirectID = source.Direct.ID
+		}
+
 		s.entities.SendToViewers(p.EntityID, event)
 		p.Send(event)
+	}
+
+	// The camera of a knocked back player tilts away from the hit.
+	if knocked {
+		p.Send(&packet.HurtAnimation{EntityID: p.EntityID, Yaw: float32(math.Atan2(z, x)*57.2957763671875 - float64(snap.Yaw))})
 	}
 
 	switch {
@@ -147,6 +200,22 @@ func (s *Server) hurt(p *Player, source damage.Source, amount float32) bool {
 	}
 
 	return true
+}
+
+// killCredit describes the player with the entity ID that last hurt a dying
+// one, if it is still online, like vanilla's getKillCredit.
+func (s *Server) killCredit(id int32) *damage.Entity {
+	if id == 0 {
+		return nil
+	}
+
+	killer := s.playerByEntityID(id)
+
+	if killer == nil {
+		return nil
+	}
+
+	return &damage.Entity{ID: killer.EntityID, Type: playerEntityType, Name: killer.displayName(), Living: true, Player: true}
 }
 
 // scaleByDifficulty scales damage that grows with difficulty: none on

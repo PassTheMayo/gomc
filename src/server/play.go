@@ -4,9 +4,11 @@ import (
 	"errors"
 	"time"
 
+	"main/src/attribute"
 	"main/src/entity"
 	"main/src/food"
 	"main/src/inventory"
+	"main/src/item"
 	"main/src/packet"
 	"main/src/registry"
 	"main/src/text"
@@ -75,6 +77,9 @@ func (s *Server) newPlayer(sess *session) *Player {
 		health:    entity.NewHealth(maxHealth),
 		food:      food.New(),
 		loading:   clientLoadTicks,
+
+		attributes:    attribute.NewMap(attribute.PlayerAttributes),
+		lastEquipment: make(map[item.EquipmentSlot]item.Stack),
 
 		// Vanilla allows 74 quick drops, then one a second.
 		dropThrottle: throttle{cost: 20, limit: 1480},

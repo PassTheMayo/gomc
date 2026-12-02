@@ -1,6 +1,10 @@
 package inventory
 
-import "main/src/item"
+import (
+	"slices"
+
+	"main/src/item"
+)
 
 // Inventory menu slot ranges.
 const (
@@ -35,7 +39,9 @@ type armorSlot struct {
 }
 
 func (s armorSlot) mayPlace(stack item.Stack) bool {
-	return item.PropertiesOf(stack.Item).Equippable == s.wears
+	e, ok := stack.Equippable()
+
+	return ok && e.Slot == s.wears
 }
 
 func (s armorSlot) mayPickup(creative bool) bool {
@@ -74,7 +80,7 @@ func (p *Player) newMenu() *menu {
 		s := storageSlot{p.slots, slot}
 
 		if slot >= armorStart && slot < offHandSlot {
-			m.slots[MenuSlot(slot)] = armorSlot{s, item.SlotFeet + item.EquipmentSlot(slot-armorStart)}
+			m.slots[MenuSlot(slot)] = armorSlot{s, armorSlots[slot-armorStart]}
 		} else {
 			m.slots[MenuSlot(slot)] = s
 		}
@@ -96,8 +102,12 @@ func (p *Player) quickMove(m *menu, i int) item.Stack {
 		return item.Stack{}
 	}
 
-	worn := item.PropertiesOf(original.Item).Equippable
-	armor := menuArmorStart + int(item.SlotHead-worn)
+	e, wearable := original.Equippable()
+	armor := -1
+
+	if wearable && e.Slot.IsArmor() {
+		armor = MenuSlot(armorStart + slices.Index(armorSlots, e.Slot))
+	}
 
 	var rest item.Stack
 	var moved bool
@@ -105,9 +115,9 @@ func (p *Player) quickMove(m *menu, i int) item.Stack {
 	switch {
 	case i < menuMainStart:
 		rest, moved = m.moveTo(original, menuMainStart, menuOffHand, i == menuResult)
-	case worn >= item.SlotFeet && worn <= item.SlotHead && m.slots[armor].get().IsEmpty():
+	case armor >= 0 && m.slots[armor].get().IsEmpty():
 		rest, moved = m.moveTo(original, armor, armor+1, false)
-	case worn == item.SlotOffHand && m.slots[menuOffHand].get().IsEmpty():
+	case wearable && e.Slot == item.SlotOffHand && m.slots[menuOffHand].get().IsEmpty():
 		rest, moved = m.moveTo(original, menuOffHand, menuOffHand+1, false)
 	case i < menuHotbar:
 		rest, moved = m.moveTo(original, menuHotbar, menuOffHand, false)

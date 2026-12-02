@@ -3,6 +3,8 @@ package entity
 import (
 	"testing"
 
+	"main/src/attribute"
+	"main/src/item"
 	"main/src/packet"
 	"main/src/uuid"
 	"main/src/world"
@@ -106,5 +108,53 @@ func TestSendToViewers(t *testing.T) {
 
 	if sent := v.take(); sent != nil {
 		t.Fatalf("a viewer that left was sent %#v", sent)
+	}
+}
+
+// Viewers see what an entity wears and holds when it appears and whenever a
+// slot changes, and the attributes it spawns with.
+func TestTrackerEquipment(t *testing.T) {
+	sword := item.Stack{Count: 1, Item: 5}
+	e := &fakeEntity{id: 1, state: State{
+		X: 8, Y: 64, Z: 8,
+		Equipment:  []packet.Equipment{{Slot: item.SlotMainHand, Stack: sword}, {Slot: item.SlotHead}},
+		Attributes: []packet.AttributeSnapshot{{Attribute: 1, Base: 0, Modifiers: []attribute.Modifier{{ID: "x", Amount: 3}}}},
+	}}
+	v := &fakeViewer{id: 2}
+	tr := NewTracker()
+
+	tr.Update([]Entity{e}, []Viewer{v})
+	sent := v.take()
+
+	if len(sent) != 3 {
+		t.Fatalf("spawning sent %#v", sent)
+	}
+
+	if attrs, ok := sent[1].(*packet.UpdateAttributes); !ok || attrs.EntityID != 1 || attrs.Attributes[0].Modifiers[0].Amount != 3 {
+		t.Fatalf("spawn attributes %#v", sent[1])
+	}
+
+	if eq, ok := sent[2].(*packet.SetEquipment); !ok || len(eq.Slots) != 1 || eq.Slots[0].Slot != item.SlotMainHand {
+		t.Fatalf("spawn equipment %#v", sent[2])
+	}
+
+	// Putting on a helmet sends only that slot.
+	helmet := item.Stack{Count: 1, Item: 6}
+	e.state.Equipment = []packet.Equipment{{Slot: item.SlotMainHand, Stack: sword}, {Slot: item.SlotHead, Stack: helmet}}
+	tr.Update([]Entity{e}, []Viewer{v})
+	sent = v.take()
+
+	if len(sent) != 1 {
+		t.Fatalf("putting on a helmet sent %#v", sent)
+	}
+
+	if eq, ok := sent[0].(*packet.SetEquipment); !ok || len(eq.Slots) != 1 || eq.Slots[0].Slot != item.SlotHead || !item.Equal(eq.Slots[0].Stack, helmet) {
+		t.Fatalf("helmet change sent %#v", sent[0])
+	}
+
+	tr.Update([]Entity{e}, []Viewer{v})
+
+	if sent := v.take(); len(sent) != 0 {
+		t.Fatalf("unchanged equipment sent %#v", sent)
 	}
 }

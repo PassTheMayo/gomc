@@ -1,13 +1,9 @@
 package packet
 
 import (
-	"errors"
-
 	"main/src/protocol"
 	"main/src/text"
 )
-
-var errDamageSourceEntity = errors.New("packet: damage events with source entities or positions are not supported")
 
 // SetHealth updates the player's health and hunger bars.
 type SetHealth struct {
@@ -29,32 +25,54 @@ func (p *SetHealth) Decode(r *protocol.Reader) {
 }
 
 // DamageEvent shows an entity getting hurt: it flinches, tints red and plays
-// its hurt sound. DamageType is a damage_type registry ID. Damage dealt by
-// an entity names it, and the entity that hit, by their network IDs; the
-// server's damage so far has neither, nor a source position.
+// its hurt sound, and the camera of a hurt player tilts away from the hit.
+// DamageType is a damage_type registry ID. Damage dealt by an entity names
+// it in CauseID, and what hit, like an arrow, in DirectID, by their network
+// IDs, which start at 1; both are 0 for environmental damage. SourcePos is
+// where damage came from that no entity dealt, if anywhere.
 type DamageEvent struct {
 	EntityID   int32
 	DamageType int32
+	CauseID    int32
+	DirectID   int32
+	SourcePos  *[3]float64
 }
 
 func (p *DamageEvent) Encode(w *protocol.Writer) {
 	w.VarInt(p.EntityID)
 	w.VarInt(p.DamageType)
 
-	// No causing entity, no direct entity, written as ID plus one, and no
-	// source position.
-	w.VarInt(0)
-	w.VarInt(0)
-	w.Bool(false)
+	// Entity IDs are written plus one, so that zero means none.
+	w.VarInt(optionalEntityID(p.CauseID))
+	w.VarInt(optionalEntityID(p.DirectID))
+	w.Bool(p.SourcePos != nil)
+
+	if pos := p.SourcePos; pos != nil {
+		w.Double(pos[0])
+		w.Double(pos[1])
+		w.Double(pos[2])
+	}
 }
 
 func (p *DamageEvent) Decode(r *protocol.Reader) {
 	p.EntityID = r.VarInt()
 	p.DamageType = r.VarInt()
+	p.CauseID = max(0, r.VarInt()-1)
+	p.DirectID = max(0, r.VarInt()-1)
 
-	if r.VarInt() != 0 || r.VarInt() != 0 || r.Bool() {
-		r.Fail(errDamageSourceEntity)
+	if r.Bool() {
+		p.SourcePos = &[3]float64{r.Double(), r.Double(), r.Double()}
 	}
+}
+
+// optionalEntityID encodes an entity ID, or 0 for none, as vanilla's
+// optional entity IDs: plus one, with zero meaning none.
+func optionalEntityID(id int32) int32 {
+	if id == 0 {
+		return 0
+	}
+
+	return id + 1
 }
 
 // PlayerCombatKill tells a player it died: the client shows the death screen

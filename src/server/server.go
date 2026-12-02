@@ -184,11 +184,17 @@ func (s *Server) registerFeatures() {
 		s.registerHunger,
 		s.registerItemUse,
 		s.registerConsumables,
+		s.registerEquipping,
 		s.registerItemCooldowns,
+		s.registerAttackStrength,
+		s.registerAttack,
 		s.registerHealth,
 		s.registerRespawn,
 		s.registerGameTime,
 		s.registerItemEntities,
+		s.registerEquipment,
+		s.registerAttributes,
+		s.registerVelocity,
 		s.registerEntityTracking,
 		s.registerKeepAlive,
 		s.registerTabList,
@@ -356,6 +362,18 @@ func (s *Server) onlinePlayers() []*Player {
 func (s *Server) playerByName(name string) *Player {
 	for _, p := range s.joinedPlayers() {
 		if strings.EqualFold(p.Profile.Name, name) {
+			return p
+		}
+	}
+
+	return nil
+}
+
+// playerByEntityID returns the joined player with an entity ID, or nil if
+// there is none.
+func (s *Server) playerByEntityID(id int32) *Player {
+	for _, p := range s.joinedPlayers() {
+		if p.EntityID == id {
 			return p
 		}
 	}

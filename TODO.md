@@ -231,16 +231,16 @@ Everything a server needs to match vanilla Minecraft: Java Edition, grouped by a
 
 ## Entities
 
-- [ ] **Animations**: damage tilt, critical hits and other entity events
+- [x] **Animations**: damage tilt, critical hits and other entity events
 - [x] **Arm swings**: other players see swings when a player punches, mines or places blocks, with spears stabbing
-- [ ] **Attributes**: health, speed, attack damage, scale and other attributes with modifiers
+- [x] **Attributes**: health, speed, attack damage, scale and other attributes with modifiers
 - [ ] **Decorations**: armor stands, item frames, paintings, leash knots and end crystals
 - [ ] **Display entities**: block, item and text displays, and interaction entities
 - [x] **Entity IDs**: unique IDs for every entity
 - [x] **Entity metadata**: shared flags and poses for sneaking and sprinting, and skin layers
 - [x] **Entity movement**: relative moves, rotations, head rotations and periodic position syncs
 - [ ] **Entity physics**: gravity, drag, collisions and fluids
-- [ ] **Equipment**: held items and armor visible to other players
+- [x] **Equipment**: held items and armor visible to other players
 - [ ] **Experience orbs**: spawning, merging and attraction to players
 - [ ] **Falling blocks**: sand, gravel, anvils and pointed dripstone
 - [x] **Item entities**: dropped items, merging, despawning and pickup
@@ -249,7 +249,7 @@ Everything a server needs to match vanilla Minecraft: Java Edition, grouped by a
 - [ ] **Primed TNT**: fuse and explosion
 - [ ] **Projectiles**: arrows, tridents, snowballs, eggs, ender pearls, potions, fireballs and wind charges
 - [ ] **Vehicles**: boats, rafts and every minecart type
-- [ ] **Velocity**: motion packets for knockback, explosions and launches
+- [x] **Velocity**: motion packets for knockback, explosions and launches
 
 ## Mobs
 
@@ -275,23 +275,23 @@ Everything a server needs to match vanilla Minecraft: Java Edition, grouped by a
 
 ## Combat and Damage
 
-- [ ] **Armor**: armor points, toughness and damage reduction
-- [ ] **Attack cooldown**: damage scaled by the attack strength meter
-- [ ] **Critical hits and sweeping**: falling hits and sword sweeps
+- [x] **Armor**: armor points, toughness and damage reduction
+- [x] **Attack cooldown**: damage scaled by the attack strength meter
+- [x] **Critical hits and sweeping**: falling hits and sword sweeps
 - [ ] **Damage types**: all vanilla damage types and their sources
 - [ ] **Death messages**: messages for every damage source
 - [ ] **Environmental damage**: fire, lava, cactus, berry bushes, suffocation, freezing and magma
 - [ ] **Explosions**: block destruction, damage, knockback and drops
 - [x] **Invulnerability frames**: brief immunity after taking damage
-- [ ] **Knockback**: from attacks, explosions and projectiles
+- [x] **Knockback**: from attacks, explosions and projectiles
 - [ ] **Mace and spear attacks**: smash attacks and stabbing
-- [ ] **Melee attacks**: attacking entities, with reach checks
+- [x] **Melee attacks**: attacking entities, with reach checks
 - [ ] **Shields**: blocking, disabling with axes and durability
 - [ ] **Totems of undying**: preventing death
 
 ## Inventory and Containers
 
-- [ ] **Armor slots**: equipping armor and elytra, and the curse of binding
+- [x] **Armor slots**: equipping armor and elytra, and the curse of binding
 - [ ] **Bundles**: storing items inside bundles
 - [ ] **Container menus**: chests, barrels, shulker boxes, hoppers, dispensers and other containers
 - [x] **Creative inventory**: slots set from the creative inventory are tracked, with item components
@@ -323,7 +323,7 @@ Everything a server needs to match vanilla Minecraft: Java Edition, grouped by a
 - [ ] **Bows, crossbows and tridents**: charging, firing and loyalty, riptide and multishot behaviour
 - [ ] **Buckets**: picking up and placing fluids, mobs and powder snow
 - [ ] **Compasses**: spawn, lodestone and recovery compasses
-- [ ] **Durability**: tools and armor wearing out and breaking
+- [x] **Durability**: tools and armor wearing out and breaking
 - [ ] **Ender pearls and eyes of ender**: teleporting and locating strongholds
 - [ ] **Fire starters**: flint and steel and fire charges
 - [ ] **Fishing**: rods, bobbers, loot and lures

@@ -6,9 +6,25 @@ import (
 
 	"main/src/item"
 	"main/src/protocol"
+	"main/src/registry"
 )
 
 var errItemComponents = errors.New("packet: components of server-sent item stacks cannot be decoded")
+
+// simpleComponents reads the values of the components whose encodings are a
+// single whole number or nothing, so server-sent stacks with them decode,
+// like a tool's damage.
+var simpleComponents = func() map[int32]func(r *protocol.Reader) {
+	types := registry.MustGet(registry.DataComponentType)
+	varInt := func(r *protocol.Reader) { r.VarInt() }
+	out := map[int32]func(r *protocol.Reader){types.MustID("minecraft:unbreakable"): func(*protocol.Reader) {}}
+
+	for _, name := range []string{"minecraft:damage", "minecraft:max_damage", "minecraft:max_stack_size", "minecraft:rarity", "minecraft:repair_cost"} {
+		out[types.MustID(name)] = varInt
+	}
+
+	return out
+}()
 
 // writeStack writes a stack in the form the server sends, with component
 // values back to back.
@@ -51,7 +67,7 @@ func writeStackForm(w *protocol.Writer, s item.Stack, delimited bool) {
 
 // readStack reads a server-sent stack. Its component values can only be told
 // apart by knowing every component's encoding, so stacks with added
-// components fail to decode.
+// components fail to decode unless their encodings are simple.
 func readStack(r *protocol.Reader) item.Stack {
 	return readStackForm(r, false)
 }
@@ -71,13 +87,21 @@ func readStackForm(r *protocol.Reader, delimited bool) item.Stack {
 	s.Item = r.VarInt()
 	added, removed := r.Length(r.Remaining()), r.Length(r.Remaining())
 
-	if added > 0 && !delimited {
-		r.Fail(errItemComponents)
-		return s
-	}
-
 	for i := 0; i < added && r.Err() == nil; i++ {
-		s.Components = append(s.Components, item.Component{Type: r.VarInt(), Data: r.ByteArray(r.Remaining())})
+		c := item.Component{Type: r.VarInt()}
+
+		if delimited {
+			c.Data = r.ByteArray(r.Remaining())
+		} else if read, ok := simpleComponents[c.Type]; ok {
+			start := r.Unread()
+			read(r)
+			c.Data = slices.Clone(start[:len(start)-len(r.Unread())])
+		} else {
+			r.Fail(errItemComponents)
+			return s
+		}
+
+		s.Components = append(s.Components, c)
 	}
 
 	for i := 0; i < removed && r.Err() == nil; i++ {

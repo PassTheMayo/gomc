@@ -28,10 +28,15 @@ func (p *Player) Type() int32 {
 
 // State implements entity.Entity: the player's position, rotation, sneaking
 // and sprinting, the item it uses, its health, which clients show it dying
-// at, and skin layers.
+// at, skin layers, what it holds and wears, and its attributes.
 func (p *Player) State() entity.State {
 	snap := p.snapshot()
 	crouching := snap.crouching()
+
+	p.mu.Lock()
+	equipment := p.equipment()
+	attributes := attributeSnapshots(p.attributes.Modified())
+	p.mu.Unlock()
 
 	var flags int8
 	pose := packet.PoseStanding
@@ -56,6 +61,8 @@ func (p *Player) State() entity.State {
 			{Index: packet.DataHealth, Type: packet.DataTypeFloat, Float: snap.Health},
 			{Index: packet.DataPlayerModeCustomisation, Type: packet.DataTypeByte, Byte: int8(snap.SkinParts)},
 		},
+		Equipment:  equipment,
+		Attributes: attributes,
 	}
 }
 

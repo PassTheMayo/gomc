@@ -53,6 +53,21 @@ func Box(pos Vec3, width, height float64) AABB {
 	}
 }
 
+// Height returns how tall the box is.
+func (b AABB) Height() float64 {
+	return b.Max.Y - b.Min.Y
+}
+
+// DistanceSqr returns the squared distance from a point to the nearest point
+// of the box, 0 if it is inside.
+func (b AABB) DistanceSqr(p Vec3) float64 {
+	dx := max(b.Min.X-p.X, p.X-b.Max.X, 0)
+	dy := max(b.Min.Y-p.Y, p.Y-b.Max.Y, 0)
+	dz := max(b.Min.Z-p.Z, p.Z-b.Max.Z, 0)
+
+	return dx*dx + dy*dy + dz*dz
+}
+
 // Offset returns the box moved by d.
 func (b AABB) Offset(d Vec3) AABB {
 	return AABB{Min: b.Min.Add(d), Max: b.Max.Add(d)}

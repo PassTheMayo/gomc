@@ -3,6 +3,7 @@ package server
 import (
 	"math"
 
+	"main/src/attribute"
 	"main/src/packet"
 	"main/src/physics"
 	"main/src/text"
@@ -169,9 +170,20 @@ func (p *Player) setSneaking(v bool) {
 	p.mu.Unlock()
 }
 
+// sprintingSpeed is how much faster sprinting players move, like vanilla's
+// LivingEntity.SPEED_MODIFIER_SPRINTING.
+var sprintingSpeed = attribute.Modifier{ID: "minecraft:sprinting", Amount: 0.30000001192092896, Operation: attribute.AddMultipliedTotal}
+
+// setSprinting starts or stops the player sprinting, which speeds it up.
 func (p *Player) setSprinting(v bool) {
 	p.mu.Lock()
 	p.sprinting = v
+	p.attributes.RemoveModifier(attribute.MovementSpeed, sprintingSpeed.ID)
+
+	if v {
+		p.attributes.AddModifier(attribute.MovementSpeed, sprintingSpeed)
+	}
+
 	p.mu.Unlock()
 }
 

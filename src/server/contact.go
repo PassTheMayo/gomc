@@ -7,7 +7,6 @@ import (
 	"main/src/block"
 	"main/src/damage"
 	"main/src/physics"
-	"main/src/registry"
 )
 
 // The blocks players touch decide how they fall, how hungry swimming makes
@@ -31,23 +30,6 @@ var (
 		"minecraft:scaffolding":          damage.FallScaffolding,
 	}
 )
-
-// blockTag returns the block IDs of a block tag.
-func blockTag(tag string) map[int32]bool {
-	entries, ok := registry.TagEntries(registry.Block, tag)
-
-	if !ok {
-		panic("server: unknown block tag " + tag)
-	}
-
-	set := make(map[int32]bool, len(entries))
-
-	for _, id := range entries {
-		set[id] = true
-	}
-
-	return set
-}
 
 // blockSet returns the block IDs of blocks named without their namespace.
 func blockSet(names ...string) map[int32]bool {

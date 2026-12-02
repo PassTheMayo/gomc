@@ -4,6 +4,7 @@ import (
 	"math"
 	"sync"
 
+	"main/src/item"
 	"main/src/packet"
 	"main/src/protocol"
 	"main/src/world"
@@ -51,6 +52,20 @@ func (t *Tracker) SendToViewers(id int32, pk packet.Packet) {
 	}
 }
 
+// TypeOf returns the entity type of an entity given to the last Update.
+func (t *Tracker) TypeOf(id int32) (int32, bool) {
+	t.mu.Lock()
+	defer t.mu.Unlock()
+
+	sent, ok := t.sent[id]
+
+	if !ok {
+		return 0, false
+	}
+
+	return sent.entityType, true
+}
+
 // Forget removes an entity from every viewer it is shown to, so that its
 // next update spawns it anew, as when a player respawns.
 func (t *Tracker) Forget(id int32) {
@@ -84,7 +99,7 @@ func (t *Tracker) Update(entities []Entity, viewers []Viewer) {
 		if sent, ok := t.sent[id]; ok {
 			updates[id] = sent.update(id, state)
 		} else {
-			t.sent[id] = newSentState(state)
+			t.sent[id] = newSentState(e.Type(), state)
 		}
 	}
 
@@ -162,17 +177,35 @@ func spawnPackets(e Entity, s State) []packet.Packet {
 		out = append(out, &packet.SetEntityData{EntityID: e.ID(), Values: s.Metadata})
 	}
 
+	if len(s.Attributes) > 0 {
+		out = append(out, &packet.UpdateAttributes{EntityID: e.ID(), Attributes: s.Attributes})
+	}
+
+	var worn []packet.Equipment
+
+	for _, eq := range s.Equipment {
+		if !eq.Stack.IsEmpty() {
+			worn = append(worn, eq)
+		}
+	}
+
+	if worn != nil {
+		out = append(out, &packet.SetEquipment{EntityID: e.ID(), Slots: worn})
+	}
+
 	return out
 }
 
 // sentState is what viewers were last told about an entity, with positions in
 // the 1/4096 block units of relative moves.
 type sentState struct {
+	entityType int32
 	x, y, z    int64
 	yaw, pitch byte
 	headYaw    byte
 	onGround   bool
 	metadata   map[uint8]packet.EntityDataValue
+	equipment  map[item.EquipmentSlot]item.Stack
 	sinceSync  int
 }
 
@@ -180,12 +213,20 @@ func encodePosition(v float64) int64 {
 	return int64(math.Round(v * 4096))
 }
 
-func newSentState(s State) *sentState {
-	sent := &sentState{metadata: make(map[uint8]packet.EntityDataValue, len(s.Metadata))}
+func newSentState(entityType int32, s State) *sentState {
+	sent := &sentState{
+		entityType: entityType,
+		metadata:   make(map[uint8]packet.EntityDataValue, len(s.Metadata)),
+		equipment:  make(map[item.EquipmentSlot]item.Stack, len(s.Equipment)),
+	}
 	sent.record(s)
 
 	for _, v := range s.Metadata {
 		sent.metadata[v.Index] = v
+	}
+
+	for _, e := range s.Equipment {
+		sent.equipment[e.Slot] = e.Stack
 	}
 
 	return sent
@@ -247,6 +288,19 @@ func (t *sentState) update(id int32, s State) []packet.Packet {
 
 	if changed != nil {
 		out = append(out, &packet.SetEntityData{EntityID: id, Values: changed})
+	}
+
+	var swapped []packet.Equipment
+
+	for _, e := range s.Equipment {
+		if !item.Equal(t.equipment[e.Slot], e.Stack) {
+			swapped = append(swapped, e)
+			t.equipment[e.Slot] = e.Stack
+		}
+	}
+
+	if swapped != nil {
+		out = append(out, &packet.SetEquipment{EntityID: id, Slots: swapped})
 	}
 
 	t.record(s)

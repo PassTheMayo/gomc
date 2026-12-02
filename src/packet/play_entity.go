@@ -1,6 +1,7 @@
 package packet
 
 import (
+	"main/src/attribute"
 	"main/src/item"
 	"main/src/protocol"
 	"main/src/uuid"
@@ -336,6 +337,19 @@ const (
 	EntityEventPoof            int8 = 60
 )
 
+// EntityEventItemBroke holds the entity events that show an item in an
+// equipment slot breaking, with its sound and particles, by slot.
+var EntityEventItemBroke = [...]int8{
+	item.SlotMainHand: 47,
+	item.SlotOffHand:  48,
+	item.SlotFeet:     52,
+	item.SlotLegs:     51,
+	item.SlotChest:    50,
+	item.SlotHead:     49,
+	item.SlotBody:     65,
+	item.SlotSaddle:   68,
+}
+
 // EntityEvent plays an entity event, like a death animation.
 type EntityEvent struct {
 	EntityID int32
@@ -386,4 +400,91 @@ func (p *TakeItemEntity) Decode(r *protocol.Reader) {
 	p.ItemID = r.VarInt()
 	p.CollectorID = r.VarInt()
 	p.Amount = r.VarInt()
+}
+
+// Equipment is an item an entity holds or wears in a slot.
+type Equipment struct {
+	Slot  item.EquipmentSlot
+	Stack item.Stack
+}
+
+// SetEquipment shows what an entity holds and wears.
+type SetEquipment struct {
+	EntityID int32
+	Slots    []Equipment
+}
+
+// equipmentContinues is set in an equipment slot's byte when another follows.
+const equipmentContinues uint8 = 0x80
+
+func (p *SetEquipment) Encode(w *protocol.Writer) {
+	w.VarInt(p.EntityID)
+
+	for i, e := range p.Slots {
+		slot := uint8(e.Slot)
+
+		if i < len(p.Slots)-1 {
+			slot |= equipmentContinues
+		}
+
+		w.UByte(slot)
+		writeStack(w, e.Stack)
+	}
+}
+
+func (p *SetEquipment) Decode(r *protocol.Reader) {
+	p.EntityID = r.VarInt()
+
+	for r.Err() == nil {
+		slot := r.UByte()
+		p.Slots = append(p.Slots, Equipment{Slot: item.EquipmentSlot(slot &^ equipmentContinues), Stack: readStack(r)})
+
+		if slot&equipmentContinues == 0 {
+			return
+		}
+	}
+}
+
+// AttributeSnapshot is an attribute's base value and every modifier on it,
+// which replace what the client had.
+type AttributeSnapshot struct {
+	Attribute int32
+	Base      float64
+	Modifiers []attribute.Modifier
+}
+
+// maxAttributeSnapshots bounds the attributes of one UpdateAttributes.
+const maxAttributeSnapshots = 128
+
+// UpdateAttributes updates attributes of an entity that clients use, like the
+// armor shown above the hotbar and the attack speed the attack indicator
+// fills at.
+type UpdateAttributes struct {
+	EntityID   int32
+	Attributes []AttributeSnapshot
+}
+
+func (p *UpdateAttributes) Encode(w *protocol.Writer) {
+	w.VarInt(p.EntityID)
+	protocol.WriteList(w, p.Attributes, func(a AttributeSnapshot) {
+		w.VarInt(a.Attribute)
+		w.Double(a.Base)
+		protocol.WriteList(w, a.Modifiers, func(m attribute.Modifier) {
+			w.String(m.ID)
+			w.Double(m.Amount)
+			w.VarInt(int32(m.Operation))
+		})
+	})
+}
+
+func (p *UpdateAttributes) Decode(r *protocol.Reader) {
+	p.EntityID = r.VarInt()
+	p.Attributes = protocol.ReadList(r, maxAttributeSnapshots, func() AttributeSnapshot {
+		a := AttributeSnapshot{Attribute: r.VarInt(), Base: r.Double()}
+		a.Modifiers = protocol.ReadList(r, r.Remaining(), func() attribute.Modifier {
+			return attribute.Modifier{ID: r.String(32767), Amount: r.Double(), Operation: attribute.Operation(r.VarInt())}
+		})
+
+		return a
+	})
 }

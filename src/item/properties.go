@@ -6,15 +6,17 @@ import (
 	"fmt"
 	"strings"
 
+	"main/src/attribute"
 	"main/src/protocol"
 	"main/src/registry"
 )
 
 // properties.json holds the default components of every item that isn't a
 // plain stack of 64, from vanilla's item components report: its stack size,
-// the armor or off-hand slot it is worn in, the tool rules that decide which
-// blocks drop their loot when it breaks them, and what eating or drinking it
-// does.
+// how players wear it, the tool rules that decide which blocks drop their
+// loot when it breaks them and how much mining wears it out, what eating or
+// drinking it does, the attributes holding or wearing it changes, its
+// durability, how much attacking wears it out and its rarity.
 //
 //go:embed properties.json
 var propertiesJSON []byte
@@ -31,27 +33,6 @@ const (
 	defaultTeleportDiameter = 16
 )
 
-// EquipmentSlot is the slot an item is worn in.
-type EquipmentSlot uint8
-
-// Equipment slots players wear items in.
-const (
-	SlotNone EquipmentSlot = iota
-	SlotFeet
-	SlotLegs
-	SlotChest
-	SlotHead
-	SlotOffHand
-)
-
-var equipmentSlots = map[string]EquipmentSlot{
-	"feet":    SlotFeet,
-	"legs":    SlotLegs,
-	"chest":   SlotChest,
-	"head":    SlotHead,
-	"offhand": SlotOffHand,
-}
-
 // ToolRule says whether a tool is the correct one for harvesting a set of
 // blocks.
 type ToolRule struct {
@@ -59,23 +40,42 @@ type ToolRule struct {
 	CorrectForDrops bool
 }
 
+// Tool is an item's tool component: the rules that decide which blocks it
+// harvests and how much durability each mined block costs.
+type Tool struct {
+	Rules          []ToolRule
+	DamagePerBlock int32
+}
+
 // Properties are an item's default components that the server acts on.
 // UseRemainder is the ID of the item a used up stack turns into, or 0.
+// MaxDamage is 0 for items without durability. WeaponDamage is how much
+// durability each hit costs a weapon, or 0 if the item isn't one, and
+// PiercingWeapon marks spears, which attack by stabbing rather than hitting.
 type Properties struct {
-	MaxStackSize int32
-	Equippable   EquipmentSlot
-	Tool         []ToolRule
-	Food         *Food
-	Consumable   *Consumable
-	UseRemainder int32
-	UseCooldown  *UseCooldown
+	MaxStackSize       int32
+	Equippable         *Equippable
+	Tool               *Tool
+	Food               *Food
+	Consumable         *Consumable
+	UseRemainder       int32
+	UseCooldown        *UseCooldown
+	AttributeModifiers []AttributeModifier
+	MaxDamage          int32
+	WeaponDamage       int32
+	Rarity             Rarity
+	PiercingWeapon     bool
 }
 
 // CorrectForDrops reports whether the item harvests a block, by its block
 // registry ID: the first tool rule listing the block decides, and items
 // without one harvest nothing that needs a tool.
 func (p Properties) CorrectForDrops(block int32) bool {
-	for _, r := range p.Tool {
+	if p.Tool == nil {
+		return false
+	}
+
+	for _, r := range p.Tool.Rules {
 		if r.Blocks[block] {
 			return r.CorrectForDrops
 		}
@@ -108,22 +108,46 @@ type rawConsumable struct {
 	} `json:"on_consume_effects"`
 }
 
-func loadProperties() []Properties {
-	var raw map[string]struct {
-		MaxStackSize int32  `json:"max_stack_size"`
-		Equippable   string `json:"equippable"`
-		Tool         []struct {
+// rawProperties is an item's entry in properties.json.
+type rawProperties struct {
+	MaxStackSize int32 `json:"max_stack_size"`
+	Equippable   *struct {
+		Slot         string `json:"slot"`
+		EquipSound   string `json:"equip_sound"`
+		Swappable    *bool  `json:"swappable"`
+		DamageOnHurt *bool  `json:"damage_on_hurt"`
+	} `json:"equippable"`
+	Tool *struct {
+		Rules []struct {
 			Blocks          string `json:"blocks"`
 			CorrectForDrops bool   `json:"correct_for_drops"`
-		} `json:"tool"`
-		Food         *Food          `json:"food"`
-		Consumable   *rawConsumable `json:"consumable"`
-		UseRemainder string         `json:"use_remainder"`
-		UseCooldown  *struct {
-			Seconds float32 `json:"seconds"`
-			Group   string  `json:"cooldown_group"`
-		} `json:"use_cooldown"`
-	}
+		} `json:"rules"`
+		DamagePerBlock *int32 `json:"damage_per_block"`
+	} `json:"tool"`
+	Food         *Food          `json:"food"`
+	Consumable   *rawConsumable `json:"consumable"`
+	UseRemainder string         `json:"use_remainder"`
+	UseCooldown  *struct {
+		Seconds float32 `json:"seconds"`
+		Group   string  `json:"cooldown_group"`
+	} `json:"use_cooldown"`
+	AttributeModifiers []struct {
+		Type      string  `json:"type"`
+		ID        string  `json:"id"`
+		Amount    float64 `json:"amount"`
+		Operation string  `json:"operation"`
+		Slot      string  `json:"slot"`
+	} `json:"attribute_modifiers"`
+	MaxDamage int32 `json:"max_damage"`
+	Weapon    *struct {
+		ItemDamagePerAttack *int32 `json:"item_damage_per_attack"`
+	} `json:"weapon"`
+	Rarity         string `json:"rarity"`
+	PiercingWeapon bool   `json:"piercing_weapon"`
+}
+
+func loadProperties() []Properties {
+	var raw map[string]rawProperties
 
 	if err := json.Unmarshal(propertiesJSON, &raw); err != nil {
 		panic(fmt.Errorf("item: decoding properties.json: %w", err))
@@ -137,32 +161,109 @@ func loadProperties() []Properties {
 
 	for name, r := range raw {
 		p := &out[itemRegistry.MustID("minecraft:"+name)]
-		p.Equippable = equipmentSlots[r.Equippable]
 
-		if r.MaxStackSize > 0 {
-			p.MaxStackSize = r.MaxStackSize
-		}
-
-		for _, rule := range r.Tool {
-			p.Tool = append(p.Tool, ToolRule{Blocks: blockSet(rule.Blocks), CorrectForDrops: rule.CorrectForDrops})
-		}
-
-		p.Food = r.Food
-
-		if r.Consumable != nil {
-			p.Consumable = r.Consumable.resolve()
-		}
-
-		if r.UseRemainder != "" {
-			p.UseRemainder = itemRegistry.MustID(r.UseRemainder)
-		}
-
-		if r.UseCooldown != nil {
-			p.UseCooldown = &UseCooldown{Seconds: r.UseCooldown.Seconds, Group: r.UseCooldown.Group}
+		if err := r.resolve(p); err != nil {
+			panic(fmt.Errorf("item: properties of %s: %w", name, err))
 		}
 	}
 
 	return out
+}
+
+// resolve fills in an item's properties, with the defaults of the
+// components' absent fields.
+func (r *rawProperties) resolve(p *Properties) error {
+	if r.MaxStackSize > 0 {
+		p.MaxStackSize = r.MaxStackSize
+	}
+
+	if e := r.Equippable; e != nil {
+		slot, ok := parseSlot(e.Slot)
+
+		if !ok {
+			return fmt.Errorf("unknown equipment slot %q", e.Slot)
+		}
+
+		p.Equippable = &Equippable{Slot: slot, Sound: defaultEquipSound, Swappable: true, DamageOnHurt: true}
+
+		if e.EquipSound != "" {
+			p.Equippable.Sound = e.EquipSound
+		}
+
+		if e.Swappable != nil {
+			p.Equippable.Swappable = *e.Swappable
+		}
+
+		if e.DamageOnHurt != nil {
+			p.Equippable.DamageOnHurt = *e.DamageOnHurt
+		}
+	}
+
+	if t := r.Tool; t != nil {
+		p.Tool = &Tool{DamagePerBlock: 1}
+
+		if t.DamagePerBlock != nil {
+			p.Tool.DamagePerBlock = *t.DamagePerBlock
+		}
+
+		for _, rule := range t.Rules {
+			p.Tool.Rules = append(p.Tool.Rules, ToolRule{Blocks: blockSet(rule.Blocks), CorrectForDrops: rule.CorrectForDrops})
+		}
+	}
+
+	p.Food = r.Food
+
+	if r.Consumable != nil {
+		p.Consumable = r.Consumable.resolve()
+	}
+
+	if r.UseRemainder != "" {
+		p.UseRemainder = itemRegistry.MustID(r.UseRemainder)
+	}
+
+	if r.UseCooldown != nil {
+		p.UseCooldown = &UseCooldown{Seconds: r.UseCooldown.Seconds, Group: r.UseCooldown.Group}
+	}
+
+	for _, m := range r.AttributeModifiers {
+		a, ok := attribute.ByName(m.Type)
+		op, known := attribute.ParseOperation(m.Operation)
+		slot, isSlot := ParseSlotGroup(m.Slot)
+
+		if !ok || !known || !isSlot {
+			return fmt.Errorf("unknown attribute modifier %+v", m)
+		}
+
+		p.AttributeModifiers = append(p.AttributeModifiers, AttributeModifier{
+			Attribute: a,
+			Modifier:  attribute.Modifier{ID: m.ID, Amount: m.Amount, Operation: op},
+			Slot:      slot,
+		})
+	}
+
+	p.MaxDamage = r.MaxDamage
+
+	if r.Weapon != nil {
+		p.WeaponDamage = 1
+
+		if r.Weapon.ItemDamagePerAttack != nil {
+			p.WeaponDamage = *r.Weapon.ItemDamagePerAttack
+		}
+	}
+
+	if r.Rarity != "" {
+		rarity, ok := parseRarity(r.Rarity)
+
+		if !ok {
+			return fmt.Errorf("unknown rarity %q", r.Rarity)
+		}
+
+		p.Rarity = rarity
+	}
+
+	p.PiercingWeapon = r.PiercingWeapon
+
+	return nil
 }
 
 // resolve fills in the defaults of a consumable's absent fields.
@@ -255,23 +356,41 @@ func (s Stack) IsStackable() bool {
 // EnchantmentLevel returns the level of an enchantment on the stack, by its
 // enchantment registry ID, or 0.
 func (s Stack) EnchantmentLevel(enchantment int32) int32 {
-	data, ok := s.component(enchantments)
-
-	if !ok {
-		return 0
-	}
-
-	r := protocol.NewReader(data)
-
-	for range r.Length(len(data)) {
-		id, level := r.VarInt(), r.VarInt()
-
-		if r.Err() == nil && id == enchantment {
-			return level
+	for _, e := range s.Enchantments() {
+		if e.ID == enchantment {
+			return e.Level
 		}
 	}
 
 	return 0
+}
+
+// EnchantmentEntry is an enchantment on a stack and its level.
+type EnchantmentEntry struct {
+	ID, Level int32
+}
+
+// Enchantments returns the enchantments the stack's enchantments component
+// lists, in order.
+func (s Stack) Enchantments() []EnchantmentEntry {
+	data, ok := s.component(enchantments)
+
+	if !ok {
+		return nil
+	}
+
+	r := protocol.NewReader(data)
+	var out []EnchantmentEntry
+
+	for range r.Length(len(data)) {
+		e := EnchantmentEntry{ID: r.VarInt(), Level: r.VarInt()}
+
+		if r.Err() == nil {
+			out = append(out, e)
+		}
+	}
+
+	return out
 }
 
 // Enchantment returns the registry ID of a vanilla enchantment, such as

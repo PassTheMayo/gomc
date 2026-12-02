@@ -61,10 +61,12 @@ func (s *Server) registerInventory() {
 		// The client waits for the server to swap its hands.
 		case packet.ActionSwapWithOffHand:
 			p.mu.Lock()
+			before := p.equipment()
 			changed := p.inventory.SwapHands()
 			p.mu.Unlock()
 
 			p.sendSlots(changed)
+			s.equipSounds(p, before)
 		}
 	})
 }
@@ -122,12 +124,15 @@ func (s *Server) handleCreativeSlot(p *Player, pk *packet.SetCreativeModeSlot) {
 
 	p.mu.Lock()
 	drop := pk.Slot < 0 && !stack.IsEmpty() && p.dropThrottle.allow(time.Now())
+	before := p.equipment()
 
 	if pk.Slot >= 0 {
 		p.inventory.SetMenuSlot(int(pk.Slot), stack)
 	}
 
 	p.mu.Unlock()
+
+	s.equipSounds(p, before)
 
 	if drop {
 		s.dropFromPlayer(p, stack)

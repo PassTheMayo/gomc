@@ -82,7 +82,7 @@ func TestBlockDrops(t *testing.T) {
 		ctx  Context
 		want map[string]int32
 	}{
-		{"stone", Context{State: state("stone"), ByEntity: true}, map[string]int32{"minecraft:cobblestone": 1}},
+		{"stone", Context{State: state("stone"), This: &Entity{}}, map[string]int32{"minecraft:cobblestone": 1}},
 		{"stone with silk touch", Context{State: state("stone"), Tool: silkTouch}, map[string]int32{"minecraft:stone": 1}},
 		{"glass", Context{State: state("glass")}, map[string]int32{}},
 		{"glass with silk touch", Context{State: state("glass"), Tool: silkTouch}, map[string]int32{"minecraft:glass": 1}},
@@ -90,7 +90,7 @@ func TestBlockDrops(t *testing.T) {
 		{"seedling wheat", Context{State: state("wheat[age=0]")}, map[string]int32{"minecraft:wheat_seeds": 1}},
 		{"upper door half", Context{State: state("oak_door[half=upper]")}, map[string]int32{}},
 		{"lower door half", Context{State: state("oak_door[half=lower]")}, map[string]int32{"minecraft:oak_door": 1}},
-		{"snow broken by a player", Context{State: state("snow[layers=3]"), ByEntity: true}, map[string]int32{"minecraft:snowball": 3}},
+		{"snow broken by a player", Context{State: state("snow[layers=3]"), This: &Entity{}}, map[string]int32{"minecraft:snowball": 3}},
 		{"snow without a breaker", Context{State: state("snow[layers=3]")}, map[string]int32{}},
 		{"sea pickles", Context{State: state("sea_pickle[pickles=3]")}, map[string]int32{"minecraft:sea_pickle": 3}},
 		{"wall torch", Context{State: state("wall_torch")}, map[string]int32{"minecraft:torch": 1}},

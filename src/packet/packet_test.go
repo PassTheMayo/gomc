@@ -5,6 +5,7 @@ import (
 	"reflect"
 	"testing"
 
+	"main/src/attribute"
 	"main/src/item"
 	"main/src/nbt"
 	"main/src/profile"
@@ -69,6 +70,7 @@ func TestRoundTrip(t *testing.T) {
 			&UpdateTags{Tags: map[string][]registry.Tag{"minecraft:fluid": {{Name: "minecraft:water", Entries: []int32{1, 2}}}}},
 		},
 		PlayServerbound: {
+			&Attack{EntityID: 42},
 			&AcceptTeleportation{TeleportID: 3, X: 1.5, Y: 64, Z: -2.5, Yaw: 90, Pitch: -45},
 			&ChatCommand{Command: "pregen 10"},
 			&Chat{Message: "hello", Timestamp: 1700000000000, Salt: -3, LastSeen: LastSeenUpdate{Offset: 2, Acknowledged: [3]byte{1, 0, 8}, Checksum: 7}},
@@ -180,6 +182,17 @@ func TestRoundTrip(t *testing.T) {
 			}},
 			&Sound{Name: "minecraft:entity.player.burp", Source: SoundSourcePlayers, X: 1.5, Y: 64, Z: -2.25, Volume: 0.5, Pitch: 0.95, Seed: -7},
 			&Cooldown{Group: "minecraft:chorus_fruit", Ticks: 20},
+			&DamageEvent{EntityID: 9, DamageType: 10, CauseID: 3, DirectID: 4, SourcePos: &[3]float64{1, 2.5, -3}},
+			&Animate{EntityID: 9, Animation: AnimateCriticalHit},
+			&HurtAnimation{EntityID: 9, Yaw: -45},
+			&LevelParticles{Particle: 77, X: 1, Y: 64.9, Z: -2, Spread: [3]float32{-0.5, 0, 0.8}, Count: 0},
+			&LevelParticles{Particle: 14, OverrideLimiter: true, X: 1, Y: 64.9, Z: -2, Spread: [3]float32{0.1, 0, 0.1}, Speed: 0.2, Count: 3},
+			&SetEquipment{EntityID: 9, Slots: []Equipment{{Slot: item.SlotMainHand, Stack: item.Stack{Count: 1, Item: 5}}, {Slot: item.SlotHead}}},
+			&UpdateAttributes{EntityID: 9, Attributes: []AttributeSnapshot{
+				{Attribute: 1, Base: 0, Modifiers: []attribute.Modifier{{ID: "minecraft:armor.chestplate", Amount: 8}}},
+				{Attribute: 5, Base: 4, Modifiers: []attribute.Modifier{{ID: "minecraft:base_attack_speed", Amount: -2.4, Operation: attribute.AddMultipliedTotal}}},
+				{Attribute: 8, Base: 4.5},
+			}},
 		},
 	}
 

@@ -37,6 +37,8 @@ const (
 	DataComponentType = "minecraft:data_component_type"
 	DamageType        = "minecraft:damage_type"
 	ChatType          = "minecraft:chat_type"
+	Attribute         = "minecraft:attribute"
+	ParticleType      = "minecraft:particle_type"
 )
 
 // Registry is an ordered list of entries whose index is their network ID.

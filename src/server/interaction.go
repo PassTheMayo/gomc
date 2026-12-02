@@ -90,17 +90,23 @@ func breaksInstantly(s block.StateID) bool {
 // beds. Outside creative mode both drop their loot: the broken block's when
 // broken with a tool that harvests it, rolled before it is removed so tall
 // plants still see their other half, and the other half's as if destroyed
-// without a tool.
+// without a tool. Breaking a block wears out the tool that did it, unless
+// the block breaks at once.
 func (s *Server) destroyBlock(p *Player, pos packet.BlockPos, current block.StateID) {
 	if block.IsAir(current) {
 		return
 	}
 
 	drops := p.GameMode() != packet.GameModeCreative
+	tool := p.heldStack(packet.HandMain)
 
-	if tool := p.heldStack(packet.HandMain); drops && harvests(tool, current) {
+	if drops && harvests(tool, current) {
 		s.dropBlockLoot(pos, current, tool, true)
 		p.exhaust(food.ExhaustionMine)
+	}
+
+	if wear := minedWear(tool, current); drops && wear > 0 {
+		s.wearOutEquipment(p, item.SlotMainHand, wear)
 	}
 
 	s.world.SetBlock(int(pos.X), int(pos.Y), int(pos.Z), removedState(current))

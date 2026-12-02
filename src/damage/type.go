@@ -56,8 +56,13 @@ var deathMessages = map[string]DeathMessage{
 const (
 	TagBypassesInvulnerability   = "minecraft:bypasses_invulnerability"
 	TagBypassesCooldown          = "minecraft:bypasses_cooldown"
+	TagBypassesArmor             = "minecraft:bypasses_armor"
+	TagBypassesEffects           = "minecraft:bypasses_effects"
+	TagBypassesEnchantments      = "minecraft:bypasses_enchantments"
 	TagIsFall                    = "minecraft:is_fall"
 	TagAlwaysMostSignificantFall = "minecraft:always_most_significant_fall"
+	TagNoImpact                  = "minecraft:no_impact"
+	TagNoKnockback               = "minecraft:no_knockback"
 )
 
 // Type is an entry of the minecraft:damage_type registry.
@@ -78,10 +83,11 @@ var types = loadTypes()
 
 // Vanilla damage types the server deals.
 var (
-	Fall       = mustType("minecraft:fall")
-	OutOfWorld = mustType("minecraft:out_of_world")
-	Stalagmite = mustType("minecraft:stalagmite")
-	Starve     = mustType("minecraft:starve")
+	Fall         = mustType("minecraft:fall")
+	OutOfWorld   = mustType("minecraft:out_of_world")
+	PlayerAttack = mustType("minecraft:player_attack")
+	Stalagmite   = mustType("minecraft:stalagmite")
+	Starve       = mustType("minecraft:starve")
 )
 
 func loadTypes() map[string]*Type {

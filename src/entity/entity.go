@@ -40,6 +40,16 @@ type State struct {
 
 	// Metadata holds every synchronized data value, each index once.
 	Metadata []packet.EntityDataValue
+
+	// Equipment holds what the entity holds and wears in each of its
+	// equipment slots, empty or not.
+	Equipment []packet.Equipment
+
+	// Attributes holds the attributes clients use that differ from what the
+	// entity type starts with, sent when the entity appears to a viewer.
+	// Whoever changes them sends the changes, which the entity's own client
+	// needs too.
+	Attributes []packet.AttributeSnapshot
 }
 
 // ChunkPos returns the chunk the entity is in.

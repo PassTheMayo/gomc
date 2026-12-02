@@ -1,9 +1,14 @@
 package item
 
 import (
+	"reflect"
 	"testing"
 
+	"main/src/attribute"
+	"main/src/nbt"
+	"main/src/protocol"
 	"main/src/registry"
+	"main/src/text"
 )
 
 func TestSameItemSameComponents(t *testing.T) {
@@ -74,8 +79,24 @@ func TestProperties(t *testing.T) {
 		t.Errorf("stone stacks to %d", got)
 	}
 
-	if PropertiesOf(id("minecraft:iron_helmet")).Equippable != SlotHead || PropertiesOf(id("minecraft:shield")).Equippable != SlotOffHand {
-		t.Error("armor and shields must know the slot they are worn in")
+	helmet, _ := Of(id("minecraft:iron_helmet"), 1).Equippable()
+	shield, _ := Of(id("minecraft:shield"), 1).Equippable()
+	elytra, _ := Of(id("minecraft:elytra"), 1).Equippable()
+
+	if helmet == nil || helmet.Slot != SlotHead || helmet.Sound != "minecraft:item.armor.equip_iron" || !helmet.Swappable {
+		t.Errorf("iron helmet is worn as %+v", helmet)
+	}
+
+	if shield == nil || shield.Slot != SlotOffHand || shield.Swappable || shield.Sound != defaultEquipSound {
+		t.Errorf("shield is worn as %+v", shield)
+	}
+
+	if elytra == nil || elytra.Slot != SlotChest || elytra.DamageOnHurt {
+		t.Errorf("elytra is worn as %+v", elytra)
+	}
+
+	if _, ok := Of(id("minecraft:wolf_armor"), 1).Equippable(); ok {
+		t.Error("players can wear wolf armor")
 	}
 
 	// A max_stack_size component overrides the default.
@@ -175,5 +196,126 @@ func TestChangedFood(t *testing.T) {
 
 	if _, ok := removed.Consumable(); ok {
 		t.Error("removed consumable component still applies")
+	}
+}
+
+func TestDurability(t *testing.T) {
+	items := registry.MustGet(registry.Item)
+	sword := Of(items.MustID("minecraft:diamond_sword"), 1)
+
+	if !sword.IsDamageable() || sword.MaxDamage() != 1561 || sword.Damage() != 0 || sword.IsBroken() {
+		t.Fatalf("new diamond sword: damageable %v, max %d, damage %d", sword.IsDamageable(), sword.MaxDamage(), sword.Damage())
+	}
+
+	worn := sword.WithDamage(100)
+
+	if worn.Damage() != 100 || len(worn.Components) != 1 || len(sword.Components) != 0 {
+		t.Fatalf("damaging a sword gave %+v and changed the original to %+v", worn, sword)
+	}
+
+	if broken := worn.WithDamage(5000); broken.Damage() != 1561 || !broken.IsBroken() {
+		t.Errorf("a sword damaged past its durability has damage %d", broken.Damage())
+	}
+
+	// Repairing it completely leaves no damage component, like vanilla.
+	if repaired := worn.WithDamage(0); len(repaired.Components) != 0 || !SameItemSameComponents(repaired, sword) {
+		t.Errorf("repaired sword has components %+v", repaired.Components)
+	}
+
+	unbreakable := Stack{Count: 1, Item: sword.Item, Components: []Component{{Type: unbreakableComponent}}}
+
+	if unbreakable.IsDamageable() || Of(items.MustID("minecraft:stone"), 1).IsDamageable() {
+		t.Error("unbreakable swords and stone must not wear out")
+	}
+}
+
+func TestAttributeModifiers(t *testing.T) {
+	items := registry.MustGet(registry.Item)
+	sword := Of(items.MustID("minecraft:diamond_sword"), 1)
+	mods := sword.AttributeModifiers()
+
+	if len(mods) != 2 || mods[0].Attribute != attribute.AttackDamage || mods[0].Modifier.Amount != 6 || mods[0].Slot != GroupMainHand ||
+		mods[1].Attribute != attribute.AttackSpeed || float32(mods[1].Modifier.Amount) != -2.4 {
+		t.Fatalf("diamond sword modifiers %+v", mods)
+	}
+
+	// A changed component replaces the defaults: one armor modifier for the
+	// chest with hidden display, and one of an unknown attribute.
+	w := protocol.NewWriter()
+	w.VarInt(2)
+	w.VarInt(attribute.Armor.ID)
+	w.String("minecraft:custom")
+	w.Double(3)
+	w.VarInt(int32(attribute.AddMultipliedTotal))
+	w.VarInt(int32(GroupChest))
+	w.VarInt(1)
+	w.VarInt(9999)
+	w.String("minecraft:unknown")
+	w.Double(1)
+	w.VarInt(0)
+	w.VarInt(int32(GroupAny))
+	w.VarInt(0)
+
+	custom := Stack{Count: 1, Item: sword.Item, Components: []Component{{Type: attributeModifiersComponent, Data: w.Bytes()}}}
+	want := []AttributeModifier{{
+		Attribute: attribute.Armor,
+		Modifier:  attribute.Modifier{ID: "minecraft:custom", Amount: 3, Operation: attribute.AddMultipliedTotal},
+		Slot:      GroupChest,
+	}}
+
+	if got := custom.AttributeModifiers(); !reflect.DeepEqual(got, want) {
+		t.Errorf("changed modifiers %+v", got)
+	}
+
+	if got := (Stack{Count: 1, Item: sword.Item, Removed: []int32{attributeModifiersComponent}}).AttributeModifiers(); got != nil {
+		t.Errorf("removed modifiers %+v", got)
+	}
+}
+
+func TestSlotGroups(t *testing.T) {
+	cases := []struct {
+		group SlotGroup
+		slot  EquipmentSlot
+		want  bool
+	}{
+		{GroupAny, SlotFeet, true},
+		{GroupHand, SlotOffHand, true},
+		{GroupHand, SlotHead, false},
+		{GroupArmor, SlotChest, true},
+		{GroupArmor, SlotBody, true},
+		{GroupArmor, SlotMainHand, false},
+		{GroupMainHand, SlotMainHand, true},
+		{GroupMainHand, SlotOffHand, false},
+		{GroupLegs, SlotLegs, true},
+		{GroupHead, SlotChest, false},
+		{GroupSaddle, SlotSaddle, true},
+	}
+
+	for _, c := range cases {
+		if got := c.group.Contains(c.slot); got != c.want {
+			t.Errorf("group %d contains slot %s = %v, want %v", c.group, c.slot.Name(), got, c.want)
+		}
+	}
+}
+
+func TestRarityAndNames(t *testing.T) {
+	items := registry.MustGet(registry.Item)
+	enchanted := Stack{Count: 1, Item: items.MustID("minecraft:diamond_sword"), Components: []Component{{Type: enchantments, Data: []byte{1, 0, 1}}}}
+
+	if Of(items.MustID("minecraft:stone"), 1).Rarity() != Common || Of(items.MustID("minecraft:elytra"), 1).Rarity() != Epic || enchanted.Rarity() != Rare {
+		t.Error("wrong rarities for stone, elytra or an enchanted sword")
+	}
+
+	name := text.Text("Excalibur")
+	named := Stack{Count: 1, Item: enchanted.Item, Components: []Component{{Type: customNameComponent, Data: nbt.Append(nil, name.NBT())}}}
+
+	got, ok := named.NamedDisplayName()
+
+	if !ok || got.Translate != "chat.square_brackets" || got.Color != "white" || !got.With[0].Italic || got.With[0].Extra[0].Text != "Excalibur" {
+		t.Errorf("display name %+v", got)
+	}
+
+	if _, ok := Of(enchanted.Item, 1).NamedDisplayName(); ok {
+		t.Error("a stack without a custom name has a named display name")
 	}
 }

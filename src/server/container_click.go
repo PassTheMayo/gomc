@@ -8,7 +8,8 @@ import (
 // handleContainerClick applies a click in the inventory window. Clients apply
 // clicks themselves, so the server only corrects the slots and cursor they
 // got wrong, or resends everything if they clicked on an outdated window.
-// Spectators can't change their inventory.
+// Putting on armor this way plays its sound. Spectators can't change their
+// inventory.
 func (s *Server) handleContainerClick(p *Player, pk *packet.ContainerClick) {
 	if pk.ContainerID != packet.InventoryContainer {
 		return
@@ -21,10 +22,12 @@ func (s *Server) handleContainerClick(p *Player, pk *packet.ContainerClick) {
 
 	p.mu.Lock()
 	outdated := pk.StateID != p.inventory.Revision()
-	before := p.inventory.Menu()
+	before, worn := p.inventory.Menu(), p.equipment()
 	thrown := p.inventory.Click(int(pk.Slot), int(pk.Button), pk.Mode, p.GameMode() == packet.GameModeCreative)
 	after, carried := p.inventory.Menu(), p.inventory.Carried()
 	p.mu.Unlock()
+
+	s.equipSounds(p, worn)
 
 	for _, stack := range thrown {
 		s.dropFromPlayer(p, stack)

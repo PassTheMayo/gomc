@@ -4,6 +4,7 @@ import (
 	"bytes"
 	"encoding/json"
 	"fmt"
+	"strings"
 
 	"main/src/block"
 	"main/src/item"
@@ -31,6 +32,28 @@ func decodeCondition(raw json.RawMessage) (condition, error) {
 // passes reports whether an optional condition holds.
 func passes(c condition, ctx *Context) bool {
 	return c == nil || c.test(ctx)
+}
+
+// Predicate is a condition used outside loot tables, like an enchantment
+// effect's requirements.
+type Predicate struct {
+	c condition
+}
+
+// DecodePredicate decodes a condition. An absent one always passes.
+func DecodePredicate(raw json.RawMessage) (Predicate, error) {
+	if len(raw) == 0 {
+		return Predicate{}, nil
+	}
+
+	c, err := decodeCondition(raw)
+
+	return Predicate{c}, err
+}
+
+// Test reports whether the condition holds.
+func (p Predicate) Test(ctx *Context) bool {
+	return passes(p.c, ctx)
 }
 
 func init() {
@@ -139,20 +162,65 @@ func init() {
 
 	conditionTypes["minecraft:entity_properties"] = func(raw json.RawMessage) (condition, error) {
 		var v struct {
-			Type      string   `json:"type"`
-			Entity    string   `json:"entity"`
-			Predicate struct{} `json:"predicate"`
+			Type      string `json:"type"`
+			Entity    string `json:"entity"`
+			Predicate struct {
+				EntityType json.RawMessage `json:"minecraft:entity_type"`
+			} `json:"predicate"`
 		}
 
 		if err := decodeStrict(raw, &v); err != nil {
 			return nil, err
 		}
 
-		if v.Entity != "this" {
+		target, ok := entityTargets[v.Entity]
+
+		if !ok {
 			return nil, fmt.Errorf("entity_properties of %q is not supported", v.Entity)
 		}
 
-		return entityPresent{}, nil
+		c := entityProperties{target: target}
+
+		if v.Predicate.EntityType != nil {
+			var err error
+
+			if c.types, err = decodeSet(v.Predicate.EntityType, registry.EntityType); err != nil {
+				return nil, err
+			}
+		}
+
+		return c, nil
+	}
+
+	conditionTypes["minecraft:damage_source_properties"] = func(raw json.RawMessage) (condition, error) {
+		var v struct {
+			Type      string `json:"type"`
+			Predicate struct {
+				Tags []struct {
+					ID       string `json:"id"`
+					Expected bool   `json:"expected"`
+				} `json:"tags"`
+				IsDirect *bool `json:"is_direct"`
+			} `json:"predicate"`
+		}
+
+		if err := decodeStrict(raw, &v); err != nil {
+			return nil, err
+		}
+
+		c := damageSourceProperties{isDirect: v.Predicate.IsDirect}
+
+		for _, t := range v.Predicate.Tags {
+			tag, isTag := strings.CutPrefix(t.ID, "#")
+
+			if _, known := registry.TagEntries(registry.DamageType, tag); !isTag || !known {
+				return nil, fmt.Errorf("unknown damage type tag %s", t.ID)
+			}
+
+			c.tags = append(c.tags, expectedTag{tag: tag, expected: t.Expected})
+		}
+
+		return c, nil
 	}
 
 	conditionTypes["minecraft:match_tool"] = func(raw json.RawMessage) (condition, error) {
@@ -285,10 +353,81 @@ func (l locationCheck) test(ctx *Context) bool {
 	return ctx.BlockAt != nil && l.block.matches(ctx.BlockAt(l.dx, l.dy, l.dz))
 }
 
-// entityPresent passes when an entity broke the block.
-type entityPresent struct{}
+// entityTargets finds the entity an entity_properties condition tests,
+// returning its entity type and whether there is one: the entity the
+// context is about, or the attacker or direct attacker of its damage.
+var entityTargets = map[string]func(ctx *Context) (int32, bool){
+	"this": func(ctx *Context) (int32, bool) {
+		if ctx.This == nil {
+			return 0, false
+		}
 
-func (entityPresent) test(ctx *Context) bool { return ctx.ByEntity }
+		return ctx.This.Type, true
+	},
+	"attacker":        func(ctx *Context) (int32, bool) { return damageEntityType(ctx, false) },
+	"direct_attacker": func(ctx *Context) (int32, bool) { return damageEntityType(ctx, true) },
+}
+
+// damageEntityType returns the entity type of the context damage's attacker,
+// or of what hit if direct.
+func damageEntityType(ctx *Context, direct bool) (int32, bool) {
+	if ctx.Damage == nil {
+		return 0, false
+	}
+
+	e := ctx.Damage.Attacker
+
+	if direct {
+		e = ctx.Damage.Direct
+	}
+
+	if e == nil {
+		return 0, false
+	}
+
+	return e.Type, true
+}
+
+// entityProperties passes when an entity is present and, if types is set,
+// of one of its types, like a mob that smite hurts more.
+type entityProperties struct {
+	target func(ctx *Context) (int32, bool)
+	types  map[int32]bool
+}
+
+func (e entityProperties) test(ctx *Context) bool {
+	t, ok := e.target(ctx)
+
+	return ok && (e.types == nil || e.types[t])
+}
+
+// damageSourceProperties passes for damage whose type is in or out of
+// damage type tags as expected and, if isDirect is set, that is or isn't
+// dealt by the attacker itself.
+type damageSourceProperties struct {
+	tags     []expectedTag
+	isDirect *bool
+}
+
+// expectedTag is a damage type tag a damage type must or mustn't be in.
+type expectedTag struct {
+	tag      string
+	expected bool
+}
+
+func (d damageSourceProperties) test(ctx *Context) bool {
+	if ctx.Damage == nil {
+		return false
+	}
+
+	for _, t := range d.tags {
+		if ctx.Damage.Is(t.tag) != t.expected {
+			return false
+		}
+	}
+
+	return d.isDirect == nil || ctx.Damage.IsDirect() == *d.isDirect
+}
 
 // matchTool passes when the tool is one of a set of items and has every
 // listed enchantment.

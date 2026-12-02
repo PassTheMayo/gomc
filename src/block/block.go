@@ -88,6 +88,7 @@ func init() {
 	initPhysics()
 	initItemsAndEntities()
 	initHarvest()
+	initDestroyTime()
 	resolveHooks()
 	waterSource = MustParse("water[level=0]")
 }

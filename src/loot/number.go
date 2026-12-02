@@ -69,6 +69,21 @@ func init() {
 
 		return binomial{n: n, p: p}, err
 	}
+
+	numberTypes["minecraft:enchantment_level"] = func(raw json.RawMessage) (number, error) {
+		var v struct {
+			Type   string          `json:"type"`
+			Amount json.RawMessage `json:"amount"`
+		}
+
+		if err := decodeStrict(raw, &v); err != nil {
+			return nil, err
+		}
+
+		amount, err := DecodeLevelBased(v.Amount)
+
+		return enchantmentLevel{amount}, err
+	}
 }
 
 // decodeNumber decodes a number provider, where a bare JSON number is a
@@ -138,4 +153,18 @@ func (b binomial) int(ctx *Context) int32 {
 	}
 
 	return successes
+}
+
+// enchantmentLevel is a value growing with the level of the enchantment whose
+// effect is being worked out, like thorns' chance to hurt attackers.
+type enchantmentLevel struct {
+	amount LevelBased
+}
+
+func (e enchantmentLevel) float(ctx *Context) float32 {
+	return e.amount.Value(ctx.EnchantmentLevel)
+}
+
+func (e enchantmentLevel) int(ctx *Context) int32 {
+	return int32(math.Round(float64(e.float(ctx))))
 }

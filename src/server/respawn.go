@@ -1,10 +1,13 @@
 package server
 
 import (
+	"main/src/attribute"
 	"main/src/damage"
 	"main/src/entity"
 	"main/src/food"
+	"main/src/item"
 	"main/src/packet"
+	"main/src/physics"
 )
 
 // registerRespawn brings dead players back when they click Respawn.
@@ -18,7 +21,8 @@ func (s *Server) registerRespawn() {
 
 // respawn brings a dead player back to life at the world spawn, healthy and
 // fed, like vanilla's PlayerList.respawn. It keeps its game mode, and others
-// see it reappear there.
+// see it reappear there. Its attributes start over, and the client keeps
+// none of their modifiers, so what it wears and holds applies anew.
 func (s *Server) respawn(p *Player) {
 	mode := p.GameMode()
 
@@ -34,6 +38,11 @@ func (s *Server) respawn(p *Player) {
 	p.fallDistance, p.lastClimbable = 0, ""
 	p.combat = damage.CombatTracker{}
 	p.cooldowns = nil
+	p.attributes = attribute.NewMap(attribute.PlayerAttributes)
+	p.lastEquipment = make(map[item.EquipmentSlot]item.Stack)
+	p.attackStrength, p.lastMainHand = 0, item.Stack{}
+	p.velocity, p.syncVelocity, p.knownMovement = physics.Vec3{}, false, physics.Vec3{}
+	p.lastHurtBy, p.lastHurtByMemory = 0, 0
 	p.loading, p.awaitingRespawn = clientLoadTicks, false
 	p.sneaking, p.sprinting, p.flying = false, false, mode == packet.GameModeSpectator
 	held := p.inventory.Selected()
