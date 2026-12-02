@@ -5,7 +5,9 @@ import (
 	"sync/atomic"
 	"time"
 
+	"main/src/damage"
 	"main/src/entity"
+	"main/src/food"
 	"main/src/inventory"
 	"main/src/packet"
 	"main/src/profile"
@@ -34,6 +36,8 @@ type Player struct {
 	flying           bool
 	skinParts        uint8
 	viewDistance     int
+	chatVisibility   int32
+	chatIndex        int32
 	latency          int32
 	teleportID       int32
 	awaitingTeleport bool
@@ -42,9 +46,28 @@ type Player struct {
 	inventory        *inventory.Player
 	dropThrottle     throttle
 	swing            entity.Swing
+	using            itemUse
+	cooldowns        map[string]int64
+
+	// Survival state: health and hunger with what the client was last told
+	// about them, how far the player has fallen and the climbable block it
+	// last fell from, its recent damage, and where it last died. The player
+	// can't be hurt while its client loads the world, for loading more ticks,
+	// or while it waits to respawn.
+	health          entity.Health
+	food            food.Data
+	sentVitals      vitals
+	fallDistance    float64
+	lastClimbable   string
+	combat          damage.CombatTracker
+	deathLocation   *packet.GlobalPos
+	loading         int32
+	awaitingRespawn bool
 }
 
 // snapshot is a consistent copy of the state other players can observe.
+// LivingFlags holds the living entity flags of the item the player uses, and
+// Gone reports that the player died and its body has disappeared.
 type snapshot struct {
 	X, Y, Z      float64
 	Yaw, Pitch   float32
@@ -55,6 +78,9 @@ type snapshot struct {
 	SkinParts    uint8
 	ViewDistance int
 	Latency      int32
+	Health       float32
+	LivingFlags  int8
+	Gone         bool
 }
 
 func (p *Player) snapshot() snapshot {
@@ -65,6 +91,7 @@ func (p *Player) snapshot() snapshot {
 		X: p.x, Y: p.y, Z: p.z, Yaw: p.yaw, Pitch: p.pitch, OnGround: p.onGround,
 		Sneaking: p.sneaking, Sprinting: p.sprinting, Flying: p.flying,
 		SkinParts: p.skinParts, ViewDistance: p.viewDistance, Latency: p.latency,
+		Health: p.health.Current, LivingFlags: p.using.flags(), Gone: p.health.Gone(),
 	}
 }
 
@@ -78,10 +105,17 @@ func (p *Player) savedData() storage.PlayerData {
 	p.mu.Lock()
 	defer p.mu.Unlock()
 
-	return storage.PlayerData{
+	data := storage.PlayerData{
 		X: p.x, Y: p.y, Z: p.z, Yaw: p.yaw, Pitch: p.pitch,
 		HeldSlot: p.inventory.Selected(), Inventory: p.inventory.Save(),
+		Vitals: &storage.Vitals{Health: p.health.Current, Food: p.food},
 	}
+
+	if l := p.deathLocation; l != nil {
+		data.DeathLocation = &storage.Location{Dimension: l.Dimension, X: l.X, Y: l.Y, Z: l.Z}
+	}
+
+	return data
 }
 
 // GameMode returns the player's game mode.
@@ -110,6 +144,7 @@ func (p *Player) updateClientInformation(info packet.ClientInformation, serverVi
 	p.mu.Lock()
 	p.skinParts = info.ModelCustomisation
 	p.viewDistance = radius
+	p.chatVisibility = info.ChatVisibility
 	p.mu.Unlock()
 
 	p.chunks.setRadius(radius)

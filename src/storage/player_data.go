@@ -3,6 +3,7 @@ package storage
 import (
 	"path/filepath"
 
+	"main/src/food"
 	"main/src/protocol"
 	"main/src/uuid"
 	"main/src/version"
@@ -11,21 +12,40 @@ import (
 // Player files hold: magic "GMCP", version u8, x, y, z f64, yaw, pitch f32.
 // Version 2 adds the held hotbar slot u8, the protocol number the item
 // components were encoded with, and a VarInt count of inventory items, each
-// written by writeItem.
+// written by writeItem. Version 3 adds two optional parts, each a bool
+// followed by its fields if set: the vitals, as health f32, food level VarInt,
+// saturation and exhaustion f32 and food tick timer VarInt, and the death
+// location, as dimension name and x, y, z i32.
 const (
 	playerMagic   = "GMCP"
-	playerVersion = 2
+	playerVersion = 3
 
 	// maxInventoryItems bounds the item count read from a player file.
 	maxInventoryItems = 64
 )
 
-// PlayerData is the persisted state of a player.
+// PlayerData is the persisted state of a player. Vitals is nil for new
+// players and those saved before health existed, who start healthy and fed.
+// DeathLocation is where the player last died, if it ever did.
 type PlayerData struct {
-	X, Y, Z    float64
-	Yaw, Pitch float32
-	HeldSlot   int
-	Inventory  []InventoryItem
+	X, Y, Z       float64
+	Yaw, Pitch    float32
+	HeldSlot      int
+	Inventory     []InventoryItem
+	Vitals        *Vitals
+	DeathLocation *Location
+}
+
+// Vitals are a player's health and hunger.
+type Vitals struct {
+	Health float32
+	Food   food.Data
+}
+
+// Location is a block position in a dimension.
+type Location struct {
+	Dimension string
+	X, Y, Z   int32
 }
 
 // InventoryItem is a stack in a player's inventory. Items are stored by name
@@ -74,6 +94,19 @@ func (s *Store) LoadPlayer(id uuid.UUID) (PlayerData, bool, error) {
 		})
 	}
 
+	if fileVersion >= 3 {
+		if r.Bool() {
+			p.Vitals = &Vitals{
+				Health: r.Float(),
+				Food:   food.Data{Level: r.VarInt(), Saturation: r.Float(), Exhaustion: r.Float(), TickTimer: r.VarInt()},
+			}
+		}
+
+		if r.Bool() {
+			p.DeathLocation = &Location{Dimension: r.String(256), X: r.Int(), Y: r.Int(), Z: r.Int()}
+		}
+	}
+
 	if err = r.Finish(); err != nil {
 		return PlayerData{}, false, err
 	}
@@ -92,6 +125,25 @@ func (s *Store) SavePlayer(id uuid.UUID, p PlayerData) error {
 		w.UByte(uint8(p.HeldSlot))
 		w.VarInt(version.Protocol)
 		protocol.WriteList(w, p.Inventory, func(item InventoryItem) { writeItem(w, item) })
+
+		w.Bool(p.Vitals != nil)
+
+		if v := p.Vitals; v != nil {
+			w.Float(v.Health)
+			w.VarInt(v.Food.Level)
+			w.Float(v.Food.Saturation)
+			w.Float(v.Food.Exhaustion)
+			w.VarInt(v.Food.TickTimer)
+		}
+
+		w.Bool(p.DeathLocation != nil)
+
+		if l := p.DeathLocation; l != nil {
+			w.String(l.Dimension)
+			w.Int(l.X)
+			w.Int(l.Y)
+			w.Int(l.Z)
+		}
 	})
 }
 

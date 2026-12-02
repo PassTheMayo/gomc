@@ -17,6 +17,7 @@ const (
 	ActionStopDestroyBlock  int32 = 3
 	ActionDropAllItems      int32 = 4
 	ActionDropItem          int32 = 5
+	ActionReleaseUseItem    int32 = 6
 	ActionSwapWithOffHand   int32 = 7
 )
 

@@ -9,20 +9,22 @@ A Minecraft: Java Edition server for **Minecraft 26.3**, written from scratch in
 
 - **Join with your Minecraft account.** Accounts are verified with Mojang like on any official server, and everyone sees each other's skins.
 - **Explore a generated world** with oceans, beaches, hills, mountains, forests, deserts and snowy biomes across 20 biome types. A classic superflat world is also available.
-- **Play with friends.** You can see other players walk, turn, sneak, sprint and swing their arms, and they show up in the tab list.
+- **Play with friends.** Chat with each other, see other players walk, turn, sneak, sprint, swing their arms and eat, and find them in the tab list.
 - **Build.** Place and break blocks. Stairs, logs, doors, beds, torches, signs and other blocks face the way you'd expect. Everyone nearby sees your changes.
 - **Use the creative inventory.** Your inventory, including enchanted and renamed items, is saved between sessions, along with your selected hotbar slot.
 - **Middle-click to pick blocks**, just like vanilla.
 - **Drop and pick up items.** Broken blocks drop what they would in vanilla, so stone needs a pickaxe and silk touch and fortune work. Dropped items fall, slide, merge and despawn after five minutes. Swap items to your off hand with the swap key.
-- **Come back later.** The world, your position and your inventory are saved automatically every five minutes and when the server stops.
+- **Survive.** In survival mode, blocks you place are used up, long falls hurt (less onto hay or a bed, not at all into water or onto slime), and the void kills. Sprinting, jumping, swimming and mining make you hungry; you heal while well fed and starve when your food runs out. Hold right-click to eat and drink. When you die, your items scatter and you respawn at the world spawn.
+- **Come back later.** The world, your position, inventory, health and hunger are saved automatically every five minutes and when the server stops.
 
 ## What Doesn't Work Yet
 
 This is an early proof of concept, so much of Minecraft is still missing:
 
 - No mobs, animals or villagers.
-- No health, hunger or damage, and no way to die.
-- No chat. Commands still work.
+- No combat, armor or status effects, so foods like golden apples only fill you up. The difficulty is always normal.
+- Beds don't work, so you always respawn at the world spawn.
+- Chat messages aren't signed, so players see each other's messages marked as not secure.
 - Blocks don't react to anything. Water and lava don't flow, sand doesn't fall, doors don't open, and torches float when the block under them is broken.
 - Dropped items disappear when the server restarts.
 - No crafting, furnaces or chest storage.

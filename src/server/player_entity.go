@@ -27,7 +27,8 @@ func (p *Player) Type() int32 {
 }
 
 // State implements entity.Entity: the player's position, rotation, sneaking
-// and sprinting, and skin layers.
+// and sprinting, the item it uses, its health, which clients show it dying
+// at, and skin layers.
 func (p *Player) State() entity.State {
 	snap := p.snapshot()
 	crouching := snap.crouching()
@@ -51,6 +52,8 @@ func (p *Player) State() entity.State {
 		Metadata: []packet.EntityDataValue{
 			{Index: packet.DataSharedFlags, Type: packet.DataTypeByte, Byte: flags},
 			{Index: packet.DataPose, Type: packet.DataTypePose, Pose: pose},
+			{Index: packet.DataLivingFlags, Type: packet.DataTypeByte, Byte: snap.LivingFlags},
+			{Index: packet.DataHealth, Type: packet.DataTypeFloat, Float: snap.Health},
 			{Index: packet.DataPlayerModeCustomisation, Type: packet.DataTypeByte, Byte: int8(snap.SkinParts)},
 		},
 	}
@@ -65,14 +68,19 @@ func (p *Player) View() (world.ChunkPos, int) {
 
 // registerEntityTracking shows players and the entities features add with
 // trackEntities to the players that can see them, and relays their movement
-// every tick.
+// every tick. Dead players keep seeing the world, but others stop seeing them
+// once their death animation ends.
 func (s *Server) registerEntityTracking() {
 	s.ticks.every(1, func(t *tick) {
-		entities := make([]entity.Entity, len(t.players))
+		entities := make([]entity.Entity, 0, len(t.players))
 		viewers := make([]entity.Viewer, len(t.players))
 
 		for i, p := range t.players {
-			entities[i], viewers[i] = p, p
+			viewers[i] = p
+
+			if !p.snapshot().Gone {
+				entities = append(entities, p)
+			}
 		}
 
 		for _, source := range s.entitySources {
@@ -94,6 +102,16 @@ func (s *Server) trackEntities(source func() []entity.Entity) {
 // flying.
 func (s snapshot) crouching() bool {
 	return s.Sneaking && !s.Flying
+}
+
+// eyeHeight returns how far above its feet the player's eyes are, which is
+// lower while crouching.
+func (s snapshot) eyeHeight() float64 {
+	if s.crouching() {
+		return crouchingEyeHeight
+	}
+
+	return eyeHeight
 }
 
 // box returns the player's bounding box, which is shorter while crouching.

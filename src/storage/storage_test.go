@@ -9,6 +9,7 @@ import (
 	"testing"
 
 	"main/src/block"
+	"main/src/food"
 	"main/src/protocol"
 	"main/src/uuid"
 	"main/src/version"
@@ -134,10 +135,15 @@ func TestPlayerAndLevelData(t *testing.T) {
 		t.Fatalf("unknown player: found=%v err=%v", found, err)
 	}
 
-	p := PlayerData{X: 1.5, Y: 70, Z: -8.25, Yaw: 90, Pitch: -10, HeldSlot: 3, Inventory: []InventoryItem{
-		{Slot: 36, Item: "minecraft:stone", Count: 64},
-		{Slot: 45, Item: "minecraft:diamond_sword", Count: 1, Components: []ItemComponent{{Type: 13, Data: []byte{1, 2, 3}}}, Removed: []int32{7}},
-	}}
+	p := PlayerData{
+		X: 1.5, Y: 70, Z: -8.25, Yaw: 90, Pitch: -10, HeldSlot: 3,
+		Inventory: []InventoryItem{
+			{Slot: 36, Item: "minecraft:stone", Count: 64},
+			{Slot: 45, Item: "minecraft:diamond_sword", Count: 1, Components: []ItemComponent{{Type: 13, Data: []byte{1, 2, 3}}}, Removed: []int32{7}},
+		},
+		Vitals:        &Vitals{Health: 13.5, Food: food.Data{Level: 17, Saturation: 2.5, Exhaustion: 3.75, TickTimer: 42}},
+		DeathLocation: &Location{Dimension: "minecraft:overworld", X: -12, Y: -130, Z: 7},
+	}
 
 	if err = store.SavePlayer(id, p); err != nil {
 		t.Fatal(err)

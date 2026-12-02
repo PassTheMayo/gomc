@@ -71,6 +71,39 @@ var behaviors = []behavior{
 		},
 	},
 
+	// Slime blocks bounce entities back up unharmed unless they sneak.
+	{
+		match: named("slime_block"),
+		fall: func(b *Block, s StateID, distance float64, suppressBounce bool) Fall {
+			if suppressBounce {
+				return defaultHooks.fall(b, s, distance, suppressBounce)
+			}
+
+			return Fall{Distance: distance, DamageType: fallDamage}
+		},
+	},
+
+	// Pointed dripstone tips pointing up impale whoever lands on them.
+	{
+		match: named("pointed_dripstone"),
+		fall: func(b *Block, s StateID, distance float64, suppressBounce bool) Fall {
+			if values := b.StateValues(s); values["vertical_direction"] != "up" || values["thickness"] != "tip" {
+				return defaultHooks.fall(b, s, distance, suppressBounce)
+			}
+
+			return Fall{Distance: distance + 2.5, Multiplier: 2, DamageType: "minecraft:stalagmite"}
+		},
+	},
+
+	// Dyed beds and shelf mushrooms halve the distance that counts, though
+	// straw beds don't; hay and honey take most of the damage, and powder
+	// snow all of it.
+	fallReduced(0.5, nameMatches(func(n string) bool {
+		return strings.HasSuffix(n, "_bed") && n != "straw_bed" || n == "shelf_mushroom"
+	})),
+	fallScaled(0.2, named("hay_block", "honey_block")),
+	fallScaled(0, named("powder_snow")),
+
 	pickedAs("cake", nameMatches(func(n string) bool { return strings.HasSuffix(n, "candle_cake") })),
 	pickedAs("cauldron", named("water_cauldron", "lava_cauldron", "powder_snow_cauldron")),
 	pickedAs("big_dripleaf", named("big_dripleaf_stem")),

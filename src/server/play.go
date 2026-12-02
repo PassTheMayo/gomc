@@ -4,6 +4,8 @@ import (
 	"errors"
 	"time"
 
+	"main/src/entity"
+	"main/src/food"
 	"main/src/inventory"
 	"main/src/packet"
 	"main/src/registry"
@@ -70,9 +72,20 @@ func (s *Server) newPlayer(sess *session) *Player {
 		yaw:       saved.Yaw,
 		pitch:     saved.Pitch,
 		inventory: inventory.NewPlayer(),
+		health:    entity.NewHealth(maxHealth),
+		food:      food.New(),
+		loading:   clientLoadTicks,
 
 		// Vanilla allows 74 quick drops, then one a second.
 		dropThrottle: throttle{cost: 20, limit: 1480},
+	}
+
+	if v := saved.Vitals; v != nil {
+		p.health.Current, p.food = max(0, min(v.Health, maxHealth)), v.Food
+	}
+
+	if l := saved.DeathLocation; l != nil {
+		p.deathLocation = &packet.GlobalPos{Dimension: l.Dimension, X: l.X, Y: l.Y, Z: l.Z}
 	}
 
 	p.gameMode.Store(s.gameMode)
@@ -81,9 +94,29 @@ func (s *Server) newPlayer(sess *session) *Player {
 	radius := max(2, min(int(sess.clientInfo.ViewDistance), s.conf.ViewDistance))
 	p.viewDistance = radius
 	p.skinParts = sess.clientInfo.ModelCustomisation
+	p.chatVisibility = sess.clientInfo.ChatVisibility
 	p.chunks = newChunkView(p, s.world, world.ChunkPosAt(saved.X, saved.Z), radius)
 
 	return p
+}
+
+// spawnInfo describes the world a player spawns into, for the login and
+// respawn packets.
+func (s *Server) spawnInfo(p *Player) packet.SpawnInfo {
+	p.mu.Lock()
+	deathLocation := p.deathLocation
+	p.mu.Unlock()
+
+	return packet.SpawnInfo{
+		DimensionType:    registry.MustGet(registry.DimensionType).MustID(s.world.Dim.Type),
+		Dimension:        s.world.Dim.Name,
+		HashedSeed:       s.hashedSeed,
+		GameMode:         p.GameMode(),
+		PreviousGameMode: -1,
+		Flat:             s.level.Generator == worldgen.NameFlat,
+		DeathLocation:    deathLocation,
+		SeaLevel:         int32(s.world.Dim.SeaLevel),
+	}
 }
 
 // join puts the player into the world: it sends the login packet and every
@@ -108,16 +141,8 @@ func (s *Server) join(p *Player) {
 		ViewDistance:       int32(s.conf.ViewDistance),
 		SimulationDistance: int32(s.conf.SimulationDistance),
 		ShowDeathScreen:    true,
-		Spawn: packet.SpawnInfo{
-			DimensionType:    registry.MustGet(registry.DimensionType).MustID(s.world.Dim.Type),
-			Dimension:        s.world.Dim.Name,
-			HashedSeed:       s.hashedSeed,
-			GameMode:         p.GameMode(),
-			PreviousGameMode: -1,
-			Flat:             s.level.Generator == worldgen.NameFlat,
-			SeaLevel:         int32(s.world.Dim.SeaLevel),
-		},
-		OnlineMode: s.conf.OnlineMode,
+		Spawn:              s.spawnInfo(p),
+		OnlineMode:         s.conf.OnlineMode,
 	})
 
 	s.router.join(p)

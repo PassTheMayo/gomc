@@ -16,6 +16,7 @@ type router struct {
 	handlers   map[reflect.Type][]handlerFunc
 	joinSteps  []func(p *Player)
 	leaveSteps []func(p *Player)
+	moveSteps  []func(p *Player, m playerMove)
 }
 
 type handlerFunc func(p *Player, pk packet.Packet) error
@@ -62,6 +63,12 @@ func (r *router) onLeave(step func(p *Player)) {
 	r.leaveSteps = append(r.leaveSteps, step)
 }
 
+// onMove adds a step run after the player's movement is applied, on its
+// session goroutine, for features that react to movement.
+func (r *router) onMove(step func(p *Player, m playerMove)) {
+	r.moveSteps = append(r.moveSteps, step)
+}
+
 // dispatch runs the handlers of a packet. Packets without handlers are ignored.
 func (r *router) dispatch(p *Player, pk packet.Packet) error {
 	for _, handle := range r.handlers[reflect.TypeOf(pk)] {
@@ -84,5 +91,12 @@ func (r *router) join(p *Player) {
 func (r *router) leave(p *Player) {
 	for _, step := range r.leaveSteps {
 		step(p)
+	}
+}
+
+// moved runs the move steps for p.
+func (r *router) moved(p *Player, m playerMove) {
+	for _, step := range r.moveSteps {
+		step(p, m)
 	}
 }

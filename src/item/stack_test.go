@@ -116,3 +116,64 @@ func TestEnchantmentLevel(t *testing.T) {
 		t.Fatalf("enchantment levels fortune=%d silk_touch=%d", s.EnchantmentLevel(fortune), s.EnchantmentLevel(silk))
 	}
 }
+
+// Food and drinks get the components of vanilla's item report, with the
+// consumable's defaults filled in.
+func TestConsumables(t *testing.T) {
+	items := registry.MustGet(registry.Item)
+	bread, honey, chorus := Of(items.MustID("minecraft:bread"), 1), Of(items.MustID("minecraft:honey_bottle"), 1), Of(items.MustID("minecraft:chorus_fruit"), 1)
+
+	if f, ok := bread.Food(); !ok || f != (Food{Nutrition: 5, Saturation: 6}) {
+		t.Errorf("bread has food %+v", f)
+	}
+
+	if c, ok := bread.Consumable(); !ok || c.ConsumeTicks() != 32 || c.Animation != AnimationEat || c.Sound != "minecraft:entity.generic.eat" || !c.HasConsumeParticles {
+		t.Errorf("bread has consumable %+v", c)
+	}
+
+	c, _ := honey.Consumable()
+	remainder, hasRemainder := honey.UseRemainder()
+
+	if c.ConsumeTicks() != 40 || c.Animation != AnimationDrink || c.HasConsumeParticles || !hasRemainder || items.Entries[remainder] != "minecraft:glass_bottle" {
+		t.Errorf("honey bottle has consumable %+v and remainder %d", c, remainder)
+	}
+
+	if f, _ := chorus.Food(); !f.CanAlwaysEat {
+		t.Error("chorus fruit can always be eaten")
+	}
+
+	if cooldown, ok := chorus.UseCooldown(); !ok || cooldown.Ticks() != 20 || cooldown.Group != "minecraft:chorus_fruit" {
+		t.Errorf("chorus fruit has cooldown %+v", cooldown)
+	}
+
+	if c, _ := chorus.Consumable(); len(c.Effects) != 1 || c.Effects[0] != (ConsumeEffect{Type: EffectTeleportRandomly, Diameter: 16}) {
+		t.Errorf("chorus fruit has effects %+v", c.Effects)
+	}
+
+	if _, ok := Of(items.MustID("minecraft:stone"), 1).Consumable(); ok {
+		t.Error("stone is consumable")
+	}
+}
+
+// A stack's own food component wins over its item's, and removing the
+// components makes food inedible.
+func TestChangedFood(t *testing.T) {
+	bread := Of(registry.MustGet(registry.Item).MustID("minecraft:bread"), 1)
+	changed := bread
+	changed.Components = []Component{{Type: foodComponent, Data: []byte{2, 0x40, 0x80, 0, 0, 1}}}
+
+	if f, ok := changed.Food(); !ok || f != (Food{Nutrition: 2, Saturation: 4, CanAlwaysEat: true}) {
+		t.Errorf("changed food decoded as %+v, %v", f, ok)
+	}
+
+	removed := bread
+	removed.Removed = []int32{foodComponent, consumableComponent}
+
+	if _, ok := removed.Food(); ok {
+		t.Error("removed food component still applies")
+	}
+
+	if _, ok := removed.Consumable(); ok {
+		t.Error("removed consumable component still applies")
+	}
+}

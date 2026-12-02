@@ -144,8 +144,10 @@ func (c *testClient) next() packet.Packet {
 
 	switch p := p.(type) {
 	case *packet.KeepAlive:
+		// The server may already be closing the connection, as when it
+		// kicks the client, so a failed answer is no error.
 		if c.in == packet.PlayClientbound {
-			c.send(&packet.KeepAlive{ID: p.ID})
+			_ = c.conn.WritePacket(c.out.ID(p), packet.Encode(&packet.KeepAlive{ID: p.ID}))
 		}
 	case *packet.PlayerPosition:
 		c.pos = [3]float64{p.X, p.Y, p.Z}
@@ -160,15 +162,24 @@ func (c *testClient) next() packet.Packet {
 	return p
 }
 
+// waitTimeout bounds waitFor. The server sends the time every second, so a
+// missing packet would otherwise keep the read going forever.
+const waitTimeout = time.Minute
+
 // waitFor reads packets until one of type T matches.
 func waitFor[T packet.Packet](c *testClient, match func(T) bool) T {
 	c.t.Helper()
 
-	for {
+	for deadline := time.Now().Add(waitTimeout); time.Now().Before(deadline); {
 		if p, ok := c.next().(T); ok && (match == nil || match(p)) {
 			return p
 		}
 	}
+
+	var zero T
+	c.t.Fatalf("timed out waiting for %T", zero)
+
+	return zero
 }
 
 func (c *testClient) handshake(intent int32, protocolVersion int32) {

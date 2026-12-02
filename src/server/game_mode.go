@@ -38,6 +38,18 @@ func (s *Server) setGameMode(p *Player, mode int32) bool {
 	return true
 }
 
+// canFly reports whether a game mode lets players fly, which also spares them
+// fall damage.
+func canFly(mode int32) bool {
+	return abilityFlags(mode, false)&packet.AbilityCanFly != 0
+}
+
+// isInvulnerable reports whether a game mode protects players from hunger and
+// from damage that doesn't bypass invulnerability.
+func isInvulnerable(mode int32) bool {
+	return abilityFlags(mode, false)&packet.AbilityInvulnerable != 0
+}
+
 // abilityFlags returns the abilities a game mode grants a player that is or
 // is not flying.
 func abilityFlags(mode int32, flying bool) uint8 {

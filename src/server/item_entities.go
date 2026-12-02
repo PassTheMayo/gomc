@@ -89,12 +89,6 @@ func (s *Server) spawnItem(stack item.Stack, pos, vel physics.Vec3, pickupDelay 
 // looking, like vanilla's drop key.
 func (s *Server) dropFromPlayer(p *Player, stack item.Stack) {
 	snap := p.snapshot()
-	eyes := eyeHeight
-
-	if snap.crouching() {
-		eyes = crouchingEyeHeight
-	}
-
 	yaw, pitch := float64(snap.Yaw)*math.Pi/180, float64(snap.Pitch)*math.Pi/180
 	spread, angle := 0.02*rand.Float64(), rand.Float64()*2*math.Pi
 
@@ -104,7 +98,17 @@ func (s *Server) dropFromPlayer(p *Player, stack item.Stack) {
 		Z: math.Cos(yaw)*math.Cos(pitch)*0.3 + math.Sin(angle)*spread,
 	}
 
-	s.spawnItem(stack, physics.Vec3{X: snap.X, Y: snap.Y + eyes - 0.3, Z: snap.Z}, vel, entity.PlayerDropPickupDelay)
+	s.spawnItem(stack, physics.Vec3{X: snap.X, Y: snap.Y + snap.eyeHeight() - 0.3, Z: snap.Z}, vel, entity.PlayerDropPickupDelay)
+}
+
+// scatterFromPlayer throws a stack from just below a player's eyes in a
+// random direction, like the items of a player that died.
+func (s *Server) scatterFromPlayer(p *Player, stack item.Stack) {
+	snap := p.snapshot()
+	power, angle := rand.Float64()*0.5, rand.Float64()*2*math.Pi
+	vel := physics.Vec3{X: -math.Sin(angle) * power, Y: 0.2, Z: math.Cos(angle) * power}
+
+	s.spawnItem(stack, physics.Vec3{X: snap.X, Y: snap.Y + snap.eyeHeight() - 0.3, Z: snap.Z}, vel, entity.PlayerDropPickupDelay)
 }
 
 // dropFromBlock pops a stack out near the middle of a block, like vanilla's
@@ -123,14 +127,16 @@ func (s *Server) dropFromBlock(pos packet.BlockPos, stack item.Stack) {
 }
 
 // pickUpItems gives players the items within a block of them horizontally
-// and half a block vertically. Spectators pick nothing up.
+// and half a block vertically. Spectators and the dead pick nothing up.
 func (s *Server) pickUpItems(players []*Player) {
 	for _, p := range players {
-		if p.GameMode() == packet.GameModeSpectator {
+		snap := p.snapshot()
+
+		if p.GameMode() == packet.GameModeSpectator || snap.Health <= 0 {
 			continue
 		}
 
-		reach := p.snapshot().box().Inflate(1, 0.5, 1)
+		reach := snap.box().Inflate(1, 0.5, 1)
 
 		for _, it := range s.items.items {
 			if it.Pickable() && reach.Intersects(it.Box()) {

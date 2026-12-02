@@ -16,6 +16,7 @@ const (
 )
 
 // Component is a piece of formatted chat text, either literal or translatable.
+// Insertion is text shift-clicking the component puts in the chat box.
 type Component struct {
 	Text      string
 	Translate string
@@ -23,6 +24,9 @@ type Component struct {
 	Color     string
 	Bold      bool
 	Italic    bool
+	Click     *ClickEvent
+	Hover     *HoverEvent
+	Insertion string
 	Extra     []Component
 }
 
@@ -77,6 +81,18 @@ func (c Component) fields() []field {
 		out = append(out, field{"italic", true})
 	}
 
+	if c.Click != nil {
+		out = append(out, field{"click_event", c.Click})
+	}
+
+	if c.Hover != nil {
+		out = append(out, field{"hover_event", c.Hover})
+	}
+
+	if c.Insertion != "" {
+		out = append(out, field{"insertion", c.Insertion})
+	}
+
 	if len(c.Extra) > 0 {
 		out = append(out, field{"extra", c.Extra})
 	}
@@ -110,6 +126,10 @@ func (c Component) NBT() nbt.Compound {
 			out.Set(f.key, nbt.String(v))
 		case bool:
 			out.Set(f.key, nbt.Byte(1))
+		case *ClickEvent:
+			out.Set(f.key, v.nbt())
+		case *HoverEvent:
+			out.Set(f.key, v.nbt())
 		case []Component:
 			items := make([]nbt.Tag, len(v))
 

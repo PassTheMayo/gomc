@@ -21,6 +21,10 @@ func TestRoundTrip(t *testing.T) {
 		{Name: "other", Value: "def"},
 	}}
 	name := text.Text("Display").Colored(text.Red)
+	steve := text.Text("Steve")
+	steve.Click = &text.ClickEvent{Command: "/tell Steve "}
+	steve.Hover = &text.HoverEvent{EntityType: "minecraft:player", EntityID: id, Name: text.Text("Steve")}
+	steve.Insertion = "Steve"
 
 	var mask protocol.BitSet
 	mask.Set(1)
@@ -67,6 +71,10 @@ func TestRoundTrip(t *testing.T) {
 		PlayServerbound: {
 			&AcceptTeleportation{TeleportID: 3, X: 1.5, Y: 64, Z: -2.5, Yaw: 90, Pitch: -45},
 			&ChatCommand{Command: "pregen 10"},
+			&Chat{Message: "hello", Timestamp: 1700000000000, Salt: -3, LastSeen: LastSeenUpdate{Offset: 2, Acknowledged: [3]byte{1, 0, 8}, Checksum: 7}},
+			&Chat{Message: "signed", Signature: make([]byte, 256)},
+			&ClientCommand{Action: ClientCommandRespawn},
+			&UseItem{Hand: HandOff, Sequence: 4, Yaw: -90, Pitch: 12.5},
 			&ChunkBatchReceived{DesiredChunksPerTick: 12.5},
 			&MovePlayerPos{X: 1, Y: 2, Z: 3, MoveFlags: MoveFlags{OnGround: true}},
 			&MovePlayerPosRot{X: 1, Y: 2, Z: 3, Yaw: 10, Pitch: 20, MoveFlags: MoveFlags{HorizontalCollision: true}},
@@ -159,6 +167,19 @@ func TestRoundTrip(t *testing.T) {
 			&SwingAnimation{EntityID: 9, Hand: HandOff, Animation: item.SwingAnimation{Type: item.SwingStab, Duration: 19}},
 			&SetTime{GameTime: 1000, Clocks: []ClockState{{Clock: 0, TotalTicks: 24000, Rate: 1}}},
 			&SystemChat{Content: text.Translatable("multiplayer.player.joined", text.Text("Steve")).Colored(text.Yellow)},
+			&PlayerChat{GlobalIndex: 3, Sender: id, Message: "hello", Timestamp: 1700000000000, ChatType: 0, Name: steve},
+			&PlayerChat{Sender: id, Message: "psst", ChatType: 2, Name: steve, TargetName: &name},
+			&SetHealth{Health: 7.5, Food: 18, Saturation: 2.4},
+			&DamageEvent{EntityID: 9, DamageType: 10},
+			&PlayerCombatKill{PlayerID: 9, Message: text.Translatable("death.attack.outOfWorld", steve)},
+			&Respawn{Spawn: SpawnInfo{Dimension: "minecraft:overworld", GameMode: GameModeSurvival, PreviousGameMode: -1, SeaLevel: 63}},
+			&EntityEvent{EntityID: 9, Event: EntityEventDeath},
+			&SetEntityData{EntityID: 9, Values: []EntityDataValue{
+				{Index: DataLivingFlags, Type: DataTypeByte, Byte: LivingUsingItem | LivingOffHand},
+				{Index: DataHealth, Type: DataTypeFloat, Float: 19.5},
+			}},
+			&Sound{Name: "minecraft:entity.player.burp", Source: SoundSourcePlayers, X: 1.5, Y: 64, Z: -2.25, Volume: 0.5, Pitch: 0.95, Seed: -7},
+			&Cooldown{Group: "minecraft:chorus_fruit", Ticks: 20},
 		},
 	}
 

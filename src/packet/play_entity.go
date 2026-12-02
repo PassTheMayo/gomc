@@ -215,15 +215,19 @@ func (p *RemoveEntities) Decode(r *protocol.Reader) {
 // Entity data serializer IDs.
 const (
 	DataTypeByte      int32 = 0
+	DataTypeFloat     int32 = 3
 	DataTypeItemStack int32 = 7
 	DataTypePose      int32 = 20
 )
 
-// Entity data indices.
+// Entity data indices. Living entities, like players, keep their flags and
+// health at DataLivingFlags and DataHealth.
 const (
 	DataSharedFlags             uint8 = 0
 	DataPose                    uint8 = 6
 	DataItem                    uint8 = 8
+	DataLivingFlags             uint8 = 8
+	DataHealth                  uint8 = 9
 	DataPlayerModeCustomisation uint8 = 16
 )
 
@@ -233,26 +237,34 @@ const (
 	FlagSprinting int8 = 0x08
 )
 
+// Living entity flags stored at DataLivingFlags: whether the entity is using
+// an item, like eating, and whether it uses the one in its off hand.
+const (
+	LivingUsingItem int8 = 0x01
+	LivingOffHand   int8 = 0x02
+)
+
 // Poses stored at DataPose.
 const (
 	PoseStanding  int32 = 0
 	PoseCrouching int32 = 5
 )
 
-// EntityDataValue is one synchronized entity data entry. The byte, pose and
-// item stack serializers are supported, which is what players and dropped
-// items use.
+// EntityDataValue is one synchronized entity data entry. The byte, float,
+// pose and item stack serializers are supported, which is what players and
+// dropped items use.
 type EntityDataValue struct {
 	Index uint8
 	Type  int32
 	Byte  int8
+	Float float32
 	Pose  int32
 	Item  item.Stack
 }
 
 // Equal reports whether two entries hold the same value.
 func (v EntityDataValue) Equal(o EntityDataValue) bool {
-	if v.Index != o.Index || v.Type != o.Type || v.Byte != o.Byte || v.Pose != o.Pose {
+	if v.Index != o.Index || v.Type != o.Type || v.Byte != o.Byte || v.Float != o.Float || v.Pose != o.Pose {
 		return false
 	}
 
@@ -275,6 +287,8 @@ func (p *SetEntityData) Encode(w *protocol.Writer) {
 		switch v.Type {
 		case DataTypeByte:
 			w.Byte(v.Byte)
+		case DataTypeFloat:
+			w.Float(v.Float)
 		case DataTypePose:
 			w.VarInt(v.Pose)
 		case DataTypeItemStack:
@@ -300,6 +314,8 @@ func (p *SetEntityData) Decode(r *protocol.Reader) {
 		switch v.Type {
 		case DataTypeByte:
 			v.Byte = r.Byte()
+		case DataTypeFloat:
+			v.Float = r.Float()
 		case DataTypePose:
 			v.Pose = r.VarInt()
 		case DataTypeItemStack:
@@ -310,6 +326,30 @@ func (p *SetEntityData) Decode(r *protocol.Reader) {
 
 		p.Values = append(p.Values, v)
 	}
+}
+
+// Entity events, which play an animation or effect of an entity.
+const (
+	EntityEventDeath           int8 = 3
+	EntityEventUseItemComplete int8 = 9
+	EntityEventTeleport        int8 = 46
+	EntityEventPoof            int8 = 60
+)
+
+// EntityEvent plays an entity event, like a death animation.
+type EntityEvent struct {
+	EntityID int32
+	Event    int8
+}
+
+func (p *EntityEvent) Encode(w *protocol.Writer) {
+	w.Int(p.EntityID)
+	w.Byte(p.Event)
+}
+
+func (p *EntityEvent) Decode(r *protocol.Reader) {
+	p.EntityID = r.Int()
+	p.Event = r.Byte()
 }
 
 // SetEntityMotion sets an entity's velocity, in blocks per tick.

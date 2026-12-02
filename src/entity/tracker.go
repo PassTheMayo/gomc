@@ -51,6 +51,22 @@ func (t *Tracker) SendToViewers(id int32, pk packet.Packet) {
 	}
 }
 
+// Forget removes an entity from every viewer it is shown to, so that its
+// next update spawns it anew, as when a player respawns.
+func (t *Tracker) Forget(id int32) {
+	t.mu.Lock()
+	defer t.mu.Unlock()
+
+	delete(t.sent, id)
+
+	for viewer, visible := range t.visible {
+		if visible[id] {
+			delete(visible, id)
+			t.viewers[viewer].Send(&packet.RemoveEntities{EntityIDs: []int32{id}})
+		}
+	}
+}
+
 // Update brings every viewer up to date with the given entities. Entities and
 // viewers missing from a call are treated as gone.
 func (t *Tracker) Update(entities []Entity, viewers []Viewer) {

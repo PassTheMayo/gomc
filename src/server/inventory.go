@@ -139,6 +139,11 @@ func (p *Player) heldStack(hand int32) item.Stack {
 	p.mu.Lock()
 	defer p.mu.Unlock()
 
+	return p.handStack(hand)
+}
+
+// handStack returns the stack in a hand. The caller holds p.mu.
+func (p *Player) handStack(hand int32) item.Stack {
 	if hand == packet.HandOff {
 		return p.inventory.OffHand()
 	}

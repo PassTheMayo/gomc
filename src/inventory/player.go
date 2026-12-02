@@ -19,7 +19,12 @@ const (
 	MenuSize = 46
 )
 
-var itemRegistry = registry.MustGet(registry.Item)
+var (
+	itemRegistry = registry.MustGet(registry.Item)
+
+	// vanishingCurse destroys an item when its holder dies.
+	vanishingCurse = item.Enchantment("minecraft:vanishing_curse")
+)
 
 // Player is a player's inventory, selected hotbar slot and inventory window
 // with its crafting grid. It isn't safe for concurrent use.
@@ -80,6 +85,62 @@ func (p *Player) MainHand() item.Stack {
 func (p *Player) OffHand() item.Stack {
 	return p.slots.Get(offHandSlot)
 }
+
+// HandSlot returns the menu slot of the selected hotbar slot or, if off, of
+// the off hand.
+func (p *Player) HandSlot(off bool) int {
+	if off {
+		return MenuSlot(offHandSlot)
+	}
+
+	return MenuSlot(p.selected)
+}
+
+// SetHand puts a stack in the selected hotbar slot or, if off, in the off
+// hand.
+func (p *Player) SetHand(off bool, s item.Stack) {
+	if off {
+		p.slots.Set(offHandSlot, s)
+	} else {
+		p.slots.Set(p.selected, s)
+	}
+}
+
+// DropAll empties the inventory of a player that died, like vanilla's
+// Inventory.dropAll, and returns its stacks in the order they are dropped:
+// the main inventory, then the off hand and the armor from feet to head.
+// Stacks cursed with vanishing are destroyed instead.
+func (p *Player) DropAll() []item.Stack {
+	var dropped []item.Stack
+
+	for _, slot := range dropOrder {
+		s := p.slots.Get(slot)
+		p.slots.Set(slot, item.Stack{})
+
+		if !s.IsEmpty() && s.EnchantmentLevel(vanishingCurse) == 0 {
+			dropped = append(dropped, s)
+		}
+	}
+
+	return dropped
+}
+
+// dropOrder lists the inventory slots in the order DropAll empties them.
+var dropOrder = func() []int {
+	order := make([]int, 0, playerSize)
+
+	for slot := range itemSlots {
+		order = append(order, slot)
+	}
+
+	order = append(order, offHandSlot)
+
+	for slot := armorStart; slot < offHandSlot; slot++ {
+		order = append(order, slot)
+	}
+
+	return order
+}()
 
 // SetMenuSlot puts a stack in an inventory menu slot, from the crafting grid
 // to the off hand, and reports whether the slot exists.

@@ -2,6 +2,7 @@ package server
 
 import (
 	"main/src/block"
+	"main/src/food"
 	"main/src/item"
 	"main/src/packet"
 	"main/src/world"
@@ -99,6 +100,7 @@ func (s *Server) destroyBlock(p *Player, pos packet.BlockPos, current block.Stat
 
 	if tool := p.heldStack(packet.HandMain); drops && harvests(tool, current) {
 		s.dropBlockLoot(pos, current, tool, true)
+		p.exhaust(food.ExhaustionMine)
 	}
 
 	s.world.SetBlock(int(pos.X), int(pos.Y), int(pos.Z), removedState(current))
@@ -126,7 +128,9 @@ func removedState(s block.StateID) block.StateID {
 }
 
 // handleUseItemOn places the block item held in the used hand against the
-// clicked face, swinging the player's arm for everyone else.
+// clicked face, swinging the player's arm for everyone else. Placing uses the
+// item up, except in creative mode; the client predicts that, so it is sent
+// the held stack either way to undo a placement the server refused.
 func (s *Server) handleUseItemOn(p *Player, pk *packet.UseItemOn) {
 	defer p.Send(&packet.BlockChangedAck{Sequence: pk.Sequence})
 
@@ -141,10 +145,38 @@ func (s *Server) handleUseItemOn(p *Player, pk *packet.UseItemOn) {
 	}
 
 	b, isBlock := block.ForItem(itemRegistry.Entries[held.Item])
+
+	if !isBlock {
+		return
+	}
+
+	placed := s.placeBlock(p, pk, b, held)
+
+	if p.GameMode() == packet.GameModeCreative {
+		return
+	}
+
+	off := pk.Hand == packet.HandOff
+
+	p.mu.Lock()
+
+	if current := p.handStack(pk.Hand); placed && item.Equal(current, held) {
+		p.inventory.SetHand(off, current.WithCount(current.Count-1))
+	}
+
+	slot := p.inventory.HandSlot(off)
+	p.mu.Unlock()
+
+	p.sendSlots([]int{slot})
+}
+
+// placeBlock places a block item held in a hand against the clicked face and
+// reports whether it did.
+func (s *Server) placeBlock(p *Player, pk *packet.UseItemOn, b *block.Block, held item.Stack) bool {
 	clicked, loaded := s.world.Block(int(pk.Pos.X), int(pk.Pos.Y), int(pk.Pos.Z))
 
-	if !isBlock || !loaded {
-		return
+	if !loaded {
+		return false
 	}
 
 	face := block.Direction(pk.Face)
@@ -158,7 +190,7 @@ func (s *Server) handleUseItemOn(p *Player, pk *packet.UseItemOn) {
 	snap := p.snapshot()
 
 	if !snap.inReach(target) {
-		return
+		return false
 	}
 
 	replacing, _ := s.world.Block(int(target.X), int(target.Y), int(target.Z))
@@ -170,7 +202,7 @@ func (s *Server) handleUseItemOn(p *Player, pk *packet.UseItemOn) {
 		pos := packet.BlockPos{X: target.X + int32(pl.DX), Y: target.Y + int32(pl.DY), Z: target.Z + int32(pl.DZ)}
 
 		if !s.canPlaceAt(pos, pl.State, others) {
-			return
+			return false
 		}
 	}
 
@@ -179,6 +211,8 @@ func (s *Server) handleUseItemOn(p *Player, pk *packet.UseItemOn) {
 	}
 
 	s.swingArm(p, pk.Hand, held.InteractAnimation())
+
+	return true
 }
 
 // canPlaceAt reports whether state may be placed at pos: inside the world, in

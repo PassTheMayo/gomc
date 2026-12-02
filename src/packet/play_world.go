@@ -138,6 +138,24 @@ func (p *Login) Decode(r *protocol.Reader) {
 	p.EnforcesSecureChat = r.Bool()
 }
 
+// Respawn puts the player back into a world after dying or changing
+// dimension. DataToKeep says which of the old player's attribute modifiers
+// and entity data the client keeps; after a death it keeps neither.
+type Respawn struct {
+	Spawn      SpawnInfo
+	DataToKeep uint8
+}
+
+func (p *Respawn) Encode(w *protocol.Writer) {
+	p.Spawn.encode(w)
+	w.UByte(p.DataToKeep)
+}
+
+func (p *Respawn) Decode(r *protocol.Reader) {
+	p.Spawn.decode(r)
+	p.DataToKeep = r.UByte()
+}
+
 // SetDefaultSpawnPosition sets the world spawn the compass points to.
 type SetDefaultSpawnPosition struct {
 	Spawn GlobalPos

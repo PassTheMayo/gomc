@@ -149,3 +149,34 @@ func TestHarvestAndFriction(t *testing.T) {
 		t.Error("ice must be slippery and stone not")
 	}
 }
+
+// Cushioning blocks soften falls like vanilla's fallOn.
+func TestFallOn(t *testing.T) {
+	cases := []struct {
+		state      string
+		sneaking   bool
+		distance   float64
+		multiplier float32
+		damage     string
+	}{
+		{"stone", false, 10, 1, "minecraft:fall"},
+		{"hay_block", false, 10, 0.2, "minecraft:fall"},
+		{"honey_block", false, 10, 0.2, "minecraft:fall"},
+		{"red_bed[part=foot]", false, 5, 1, "minecraft:fall"},
+		{"shelf_mushroom", false, 5, 1, "minecraft:fall"},
+		{"straw_bed", false, 10, 1, "minecraft:fall"},
+		{"slime_block", false, 10, 0, "minecraft:fall"},
+		{"slime_block", true, 10, 1, "minecraft:fall"},
+		{"powder_snow", false, 10, 0, "minecraft:fall"},
+		{"pointed_dripstone[vertical_direction=up,thickness=tip]", false, 12.5, 2, "minecraft:stalagmite"},
+		{"pointed_dripstone[vertical_direction=down,thickness=tip]", false, 10, 1, "minecraft:fall"},
+	}
+
+	for _, c := range cases {
+		got := FallOn(MustParse(c.state), 10, c.sneaking)
+
+		if got.Distance != c.distance || got.Multiplier != c.multiplier || got.DamageType != c.damage {
+			t.Errorf("landing on %s (sneaking %v) gives %+v", c.state, c.sneaking, got)
+		}
+	}
+}

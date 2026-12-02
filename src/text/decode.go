@@ -35,6 +35,9 @@ func (c *Component) UnmarshalJSON(data []byte) error {
 		Color     string      `json:"color"`
 		Bold      bool        `json:"bold"`
 		Italic    bool        `json:"italic"`
+		Click     *rawEvent   `json:"click_event"`
+		Hover     *rawEvent   `json:"hover_event"`
+		Insertion string      `json:"insertion"`
 		Extra     []Component `json:"extra"`
 	}
 
@@ -42,7 +45,18 @@ func (c *Component) UnmarshalJSON(data []byte) error {
 		return err
 	}
 
-	*c = Component(obj)
+	*c = Component{
+		Text:      obj.Text,
+		Translate: obj.Translate,
+		With:      obj.With,
+		Color:     obj.Color,
+		Bold:      obj.Bold,
+		Italic:    obj.Italic,
+		Click:     obj.Click.click(),
+		Hover:     obj.Hover.hover(),
+		Insertion: obj.Insertion,
+		Extra:     obj.Extra,
+	}
 
 	return nil
 }
@@ -69,7 +83,7 @@ func FromNBT(tag nbt.Tag) Component {
 
 		for _, e := range t {
 			switch e.Name {
-			case "text", "translate", "color":
+			case "text", "translate", "color", "insertion":
 				s, _ := e.Value.(nbt.String)
 
 				switch e.Name {
@@ -79,7 +93,13 @@ func FromNBT(tag nbt.Tag) Component {
 					c.Translate = string(s)
 				case "color":
 					c.Color = string(s)
+				case "insertion":
+					c.Insertion = string(s)
 				}
+			case "click_event":
+				c.Click = clickFromNBT(e.Value)
+			case "hover_event":
+				c.Hover = hoverFromNBT(e.Value)
 			case "bold":
 				b, _ := e.Value.(nbt.Byte)
 				c.Bold = b != 0

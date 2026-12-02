@@ -12,8 +12,9 @@ import (
 
 // properties.json holds the default components of every item that isn't a
 // plain stack of 64, from vanilla's item components report: its stack size,
-// the armor or off-hand slot it is worn in and the tool rules that decide
-// which blocks drop their loot when it breaks them.
+// the armor or off-hand slot it is worn in, the tool rules that decide which
+// blocks drop their loot when it breaks them, and what eating or drinking it
+// does.
 //
 //go:embed properties.json
 var propertiesJSON []byte
@@ -21,6 +22,14 @@ var propertiesJSON []byte
 // defaultMaxStackSize is the stack size of items without a max_stack_size
 // default.
 const defaultMaxStackSize = 64
+
+// Defaults of the consumable component's optional fields, and of the
+// teleport_randomly effect's diameter.
+const (
+	defaultConsumeSeconds   = 1.6
+	defaultConsumeSound     = "minecraft:entity.generic.eat"
+	defaultTeleportDiameter = 16
+)
 
 // EquipmentSlot is the slot an item is worn in.
 type EquipmentSlot uint8
@@ -51,10 +60,15 @@ type ToolRule struct {
 }
 
 // Properties are an item's default components that the server acts on.
+// UseRemainder is the ID of the item a used up stack turns into, or 0.
 type Properties struct {
 	MaxStackSize int32
 	Equippable   EquipmentSlot
 	Tool         []ToolRule
+	Food         *Food
+	Consumable   *Consumable
+	UseRemainder int32
+	UseCooldown  *UseCooldown
 }
 
 // CorrectForDrops reports whether the item harvests a block, by its block
@@ -80,6 +94,20 @@ var (
 	enchantmentRegistry = registry.MustGet(registry.Enchantment)
 )
 
+// rawConsumable is the consumable component as properties.json lists it,
+// with absent optional fields left nil.
+type rawConsumable struct {
+	ConsumeSeconds      *float32 `json:"consume_seconds"`
+	Animation           string   `json:"animation"`
+	Sound               string   `json:"sound"`
+	HasConsumeParticles *bool    `json:"has_consume_particles"`
+	Effects             []struct {
+		Type     string   `json:"type"`
+		Diameter *float32 `json:"diameter"`
+		Sound    string   `json:"sound"`
+	} `json:"on_consume_effects"`
+}
+
 func loadProperties() []Properties {
 	var raw map[string]struct {
 		MaxStackSize int32  `json:"max_stack_size"`
@@ -88,6 +116,13 @@ func loadProperties() []Properties {
 			Blocks          string `json:"blocks"`
 			CorrectForDrops bool   `json:"correct_for_drops"`
 		} `json:"tool"`
+		Food         *Food          `json:"food"`
+		Consumable   *rawConsumable `json:"consumable"`
+		UseRemainder string         `json:"use_remainder"`
+		UseCooldown  *struct {
+			Seconds float32 `json:"seconds"`
+			Group   string  `json:"cooldown_group"`
+		} `json:"use_cooldown"`
 	}
 
 	if err := json.Unmarshal(propertiesJSON, &raw); err != nil {
@@ -111,9 +146,61 @@ func loadProperties() []Properties {
 		for _, rule := range r.Tool {
 			p.Tool = append(p.Tool, ToolRule{Blocks: blockSet(rule.Blocks), CorrectForDrops: rule.CorrectForDrops})
 		}
+
+		p.Food = r.Food
+
+		if r.Consumable != nil {
+			p.Consumable = r.Consumable.resolve()
+		}
+
+		if r.UseRemainder != "" {
+			p.UseRemainder = itemRegistry.MustID(r.UseRemainder)
+		}
+
+		if r.UseCooldown != nil {
+			p.UseCooldown = &UseCooldown{Seconds: r.UseCooldown.Seconds, Group: r.UseCooldown.Group}
+		}
 	}
 
 	return out
+}
+
+// resolve fills in the defaults of a consumable's absent fields.
+func (r *rawConsumable) resolve() *Consumable {
+	c := &Consumable{
+		ConsumeSeconds:      defaultConsumeSeconds,
+		Animation:           AnimationEat,
+		Sound:               defaultConsumeSound,
+		HasConsumeParticles: true,
+	}
+
+	if r.ConsumeSeconds != nil {
+		c.ConsumeSeconds = *r.ConsumeSeconds
+	}
+
+	if r.Animation != "" {
+		c.Animation = r.Animation
+	}
+
+	if r.Sound != "" {
+		c.Sound = r.Sound
+	}
+
+	if r.HasConsumeParticles != nil {
+		c.HasConsumeParticles = *r.HasConsumeParticles
+	}
+
+	for _, e := range r.Effects {
+		effect := ConsumeEffect{Type: e.Type, Diameter: defaultTeleportDiameter, Sound: e.Sound}
+
+		if e.Diameter != nil {
+			effect.Diameter = *e.Diameter
+		}
+
+		c.Effects = append(c.Effects, effect)
+	}
+
+	return c
 }
 
 // blockSet resolves a block name or #tag to block registry IDs.

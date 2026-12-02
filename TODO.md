@@ -87,9 +87,9 @@ Everything a server needs to match vanilla Minecraft: Java Edition, grouped by a
 - [ ] **Entities**: mobs, items, vehicles and other entities in chunks
 - [ ] **Game rules and world settings**: saved with the level
 - [x] **Level data**: seed, game time and generator
-- [x] **Player data**: position, rotation, selected hotbar slot and inventory
+- [x] **Player data**: position, rotation, selected hotbar slot, inventory, health, hunger and death location
   - [x] **Version-proof items**: items saved by name, with components dropped after a protocol change
-- [ ] **Player state**: health, hunger, experience, effects, ender chest, spawn point and game mode
+- [ ] **Player state**: experience, effects, ender chest, spawn point and game mode
 - [x] **Region files**: the server's own format of 32×32 chunk regions
   - [x] **Append-only records**: a crash never corrupts a region
   - [x] **Compaction**: rewrites regions with too many superseded records
@@ -196,17 +196,19 @@ Everything a server needs to match vanilla Minecraft: Java Edition, grouped by a
 - [ ] **Beds**: sleeping, setting spawn and exploding outside the overworld
 - [ ] **Breathing**: air supply underwater, drowning and water breathing
 - [x] **Changing game modes**: switching game modes in play and updating abilities
-- [ ] **Death**: death messages, dropped inventory and the death screen
+- [x] **Death**: death messages, dropped inventory and the death screen
 - [ ] **Experience**: levels, orbs and experience from blocks, mobs and trading
 - [x] **Game modes**: survival, creative, adventure or spectator from the configuration
-- [ ] **Health**: damage, natural regeneration and the health bar
-- [ ] **Hunger**: food level, saturation, exhaustion and starvation
+- [x] **Health**: damage, natural regeneration and the health bar
+- [x] **Hunger**: food level, saturation, exhaustion and starvation
 - [x] **Join and leave messages**: yellow chat messages for everyone
 - [x] **Join sequence**: login, spawn position, teleport, time and chunk loading
 - [x] **Latency updates**: tab list latency refreshed periodically
 - [ ] **Main hand**: left-handed players shown to others with their main hand
 - [ ] **Player list customization**: header, footer, display names and order
 - [ ] **Respawning**: respawn at spawn, beds or respawn anchors
+  - [x] **At the world spawn**: dead players come back healthy and fed where new players appear
+  - [ ] **At beds and respawn anchors**: respawning where a bed or charged anchor set the spawn point
 - [x] **Saved position**: returning players appear where they left
 - [x] **Spawn point**: new players appear at the world spawn
 - [ ] **Spectator mode**: flying through blocks and spectating entities
@@ -218,14 +220,14 @@ Everything a server needs to match vanilla Minecraft: Java Edition, grouped by a
 - [ ] **Block effects on movement**: soul sand, honey, cobwebs, powder snow and bubble columns
 - [ ] **Climbable blocks**: ladders, vines and scaffolding rules
 - [ ] **Elytra flight**: gliding and firework boosts
-- [ ] **Fall damage**: damage from falling, softened by water, hay, slime and beds
+- [x] **Fall damage**: damage from falling, softened by water, hay, slime and beds
 - [x] **Movement state**: sneaking, sprinting and flying tracked from client input
 - [ ] **Movement validation**: rejects moving too fast, through blocks or into the air
 - [ ] **Poses**: swimming, crawling, gliding, sleeping and spin attacks
 - [x] **Position and rotation**: movement packets applied with NaN, infinity and world-bound checks
 - [ ] **Riding**: mounting, steering and dismounting entities
 - [x] **Teleport confirmation**: movement is ignored until the client confirms a teleport
-- [ ] **Void**: damage below the world
+- [x] **Void**: damage below the world
 
 ## Entities
 
@@ -280,7 +282,7 @@ Everything a server needs to match vanilla Minecraft: Java Edition, grouped by a
 - [ ] **Death messages**: messages for every damage source
 - [ ] **Environmental damage**: fire, lava, cactus, berry bushes, suffocation, freezing and magma
 - [ ] **Explosions**: block destruction, damage, knockback and drops
-- [ ] **Invulnerability frames**: brief immunity after taking damage
+- [x] **Invulnerability frames**: brief immunity after taking damage
 - [ ] **Knockback**: from attacks, explosions and projectiles
 - [ ] **Mace and spear attacks**: smash attacks and stabbing
 - [ ] **Melee attacks**: attacking entities, with reach checks
@@ -326,9 +328,12 @@ Everything a server needs to match vanilla Minecraft: Java Edition, grouped by a
 - [ ] **Fire starters**: flint and steel and fire charges
 - [ ] **Fishing**: rods, bobbers, loot and lures
 - [ ] **Food**: eating, nutrition and food effects
+  - [x] **Eating and drinking**: food, drinks, bowls and bottles left behind, and chorus fruit teleports
+  - [x] **Nutrition**: food level and saturation from each food
+  - [ ] **Food effects**: the status effects of golden apples, pufferfish, rotten flesh and similar foods
 - [ ] **Goat horns**: playing horn sounds
 - [x] **Item components**: kept as sent by clients and sent back unchanged
-- [ ] **Item consumption**: using up placed blocks and items in survival
+- [x] **Item consumption**: using up placed blocks and items in survival
 - [ ] **Item cooldowns**: ender pearls, chorus fruit, shields and wind charges
 - [ ] **Item validation**: rejecting invalid stacks and components from clients
 - [ ] **Leads, saddles and name tags**: using them on mobs
@@ -337,7 +342,7 @@ Everything a server needs to match vanilla Minecraft: Java Edition, grouped by a
 - [ ] **Potions**: drinking, splash and lingering potions, and tipped arrows
 - [ ] **Spawn eggs**: spawning mobs, including from spawners
 - [ ] **Tools**: mining speed, correct-tool drops and tool-specific actions
-- [ ] **Using items**: right clicks in the air and item use timers
+- [x] **Using items**: right clicks in the air and item use timers
 
 ## Block Placement
 
@@ -465,7 +470,7 @@ Everything a server needs to match vanilla Minecraft: Java Edition, grouped by a
 - [ ] **Command suggestions**: server-side suggestions for arguments like player names
 - [x] **Command tree**: sent to clients for tab completion and argument checking
 - [ ] **Functions**: data-pack functions, tags, macros and `/function`
-- [ ] **Player chat**: chat messages broadcast to players
+- [x] **Player chat**: chat messages broadcast to players
 - [x] **`/pregen`**: server-specific chunk pre-generation with progress and cancelling
 - [ ] **Signed chat**: chat sessions, signatures, last-seen acknowledgements and reporting
 - [x] **System messages**: chat messages from the server

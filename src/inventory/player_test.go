@@ -97,3 +97,41 @@ func TestSwapHands(t *testing.T) {
 		t.Fatalf("after swapping the hands hold %+v and %+v", p.MainHand(), p.OffHand())
 	}
 }
+
+// A dead player drops its main inventory first, then its off hand and armor,
+// and items cursed with vanishing are destroyed.
+func TestDropAll(t *testing.T) {
+	items := registry.MustGet(registry.Item)
+	stone, helmet := item.Of(items.MustID("minecraft:stone"), 5), item.Of(items.MustID("minecraft:iron_helmet"), 1)
+	cursed := item.Stack{Count: 1, Item: items.MustID("minecraft:diamond_sword"), Components: []item.Component{{
+		Type: registry.MustGet(registry.DataComponentType).MustID("minecraft:enchantments"),
+		Data: []byte{1, byte(item.Enchantment("minecraft:vanishing_curse")), 1},
+	}}}
+
+	p := NewPlayer()
+	p.slots.Set(armorStart+3, helmet)
+	p.slots.Set(offHandSlot, stone)
+	p.slots.Set(20, stone)
+	p.slots.Set(3, cursed)
+
+	if got, want := p.DropAll(), []item.Stack{stone, stone, helmet}; !reflect.DeepEqual(got, want) {
+		t.Fatalf("dropped %+v, want %+v", got, want)
+	}
+
+	for slot := range playerSize {
+		if !p.slots.Get(slot).IsEmpty() {
+			t.Fatalf("slot %d still holds %+v", slot, p.slots.Get(slot))
+		}
+	}
+}
+
+func TestSetHand(t *testing.T) {
+	p := NewPlayer()
+	p.Select(4)
+	p.SetHand(false, item.Of(1, 3))
+	p.SetHand(true, item.Of(2, 1))
+
+	if !item.Equal(p.MainHand(), item.Of(1, 3)) || !item.Equal(p.OffHand(), item.Of(2, 1)) || p.HandSlot(false) != 40 || p.HandSlot(true) != 45 {
+		t.Fatalf("hands hold %+v and %+v", p.MainHand(), p.OffHand())
+	}
+}

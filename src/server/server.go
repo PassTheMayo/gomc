@@ -19,6 +19,7 @@ import (
 	"main/src/block"
 	"main/src/command"
 	"main/src/config"
+	"main/src/difficulty"
 	"main/src/entity"
 	"main/src/packet"
 	"main/src/storage"
@@ -48,11 +49,16 @@ type Server struct {
 	sessions   *auth.SessionClient
 	sessionID  uuid.UUID
 
+	// difficulty is normal, which clients assume until told otherwise; there
+	// is no setting for it yet.
+	difficulty difficulty.Difficulty
+
 	router        router
 	ticks         scheduler
 	entities      *entity.Tracker
 	entitySources []func() []entity.Entity
 	items         itemEntities
+	itemUses      []*itemUseBehavior
 	commands      command.Dispatcher
 	pregenMu      sync.Mutex
 	pregen        *pregenJob
@@ -137,6 +143,7 @@ func New(conf *config.Config, log *slog.Logger) (*Server, error) {
 		world:      world.New(world.Overworld, gen, store, log),
 		level:      level,
 		gameMode:   gameMode,
+		difficulty: difficulty.Normal,
 		hashedSeed: hashSeed(level.Seed),
 		favicon:    favicon,
 		links:      links,
@@ -168,8 +175,18 @@ func New(conf *config.Config, log *slog.Logger) (*Server, error) {
 func (s *Server) registerFeatures() {
 	for _, register := range []func(){
 		s.registerCommands,
+		s.registerChat,
 		s.registerInventory,
 		s.registerMovement,
+		s.registerClientLoading,
+		s.registerFallDamage,
+		s.registerVoid,
+		s.registerHunger,
+		s.registerItemUse,
+		s.registerConsumables,
+		s.registerItemCooldowns,
+		s.registerHealth,
+		s.registerRespawn,
 		s.registerGameTime,
 		s.registerItemEntities,
 		s.registerEntityTracking,

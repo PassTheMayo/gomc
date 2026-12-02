@@ -17,12 +17,17 @@ type behavior struct {
 
 	// pickItem returns the item middle-clicking state s gives, or "" for none.
 	pickItem func(b *Block, s StateID) string
+
+	// fall returns how landing on state s after falling distance blocks
+	// hurts an entity, which may suppress bouncing.
+	fall func(b *Block, s StateID, distance float64, suppressBounce bool) Fall
 }
 
 // hooks are a block's resolved behavior.
 type hooks struct {
 	facing   func(b *Block, ctx PlaceContext, player Direction) Direction
 	pickItem func(b *Block, s StateID) string
+	fall     func(b *Block, s StateID, distance float64, suppressBounce bool) Fall
 }
 
 var defaultHooks = hooks{
@@ -41,6 +46,11 @@ var defaultHooks = hooks{
 	pickItem: func(b *Block, _ StateID) string {
 		return blockItems[b.ID]
 	},
+
+	// Falls count in full.
+	fall: func(_ *Block, _ StateID, distance float64, _ bool) Fall {
+		return Fall{Distance: distance, Multiplier: 1, DamageType: fallDamage}
+	},
 }
 
 // resolveHooks gives every block its hooks. It runs once the block table and
@@ -48,7 +58,7 @@ var defaultHooks = hooks{
 func resolveHooks() {
 	for _, b := range blocks {
 		b.hooks = defaultHooks
-		var facingSet, pickSet bool
+		var facingSet, pickSet, fallSet bool
 
 		for _, beh := range behaviors {
 			if !beh.match(b) {
@@ -61,6 +71,10 @@ func resolveHooks() {
 
 			if beh.pickItem != nil && !pickSet {
 				b.hooks.pickItem, pickSet = beh.pickItem, true
+			}
+
+			if beh.fall != nil && !fallSet {
+				b.hooks.fall, fallSet = beh.fall, true
 			}
 		}
 	}
