@@ -26,6 +26,7 @@ import (
 	"main/src/packet"
 	"main/src/storage"
 	"main/src/text"
+	"main/src/userlist"
 	"main/src/uuid"
 	"main/src/world"
 	"main/src/worldgen"
@@ -58,7 +59,26 @@ type Server struct {
 	links      []packet.ServerLink
 	keys       *auth.KeyPair
 	sessions   *auth.SessionClient
+	profiles   *auth.ProfileRepository
 	sessionID  uuid.UUID
+
+	// reportDetails adds the configured details to clients' crash reports,
+	// or is nil.
+	reportDetails *packet.CustomReportDetails
+
+	// servicesKeys are Mojang's keys that players' chat keys are verified
+	// with, once they were fetched.
+	servicesKeys atomic.Pointer[auth.ServicesKeys]
+
+	// Who may join: the ban lists, the whitelist and whether it is on.
+	bans        *userlist.List[userlist.UserBan]
+	ipBans      *userlist.List[userlist.IPBan]
+	whitelist   *userlist.List[userlist.WhitelistEntry]
+	whitelistOn atomic.Bool
+
+	// userCache remembers whose names are, for commands that name players
+	// who aren't online.
+	userCache *userlist.List[userlist.CachedProfile]
 
 	// difficulty is the world's difficulty.Difficulty, which /difficulty
 	// changes unless it is locked.
@@ -173,6 +193,18 @@ func New(conf *config.Config, log *slog.Logger) (*Server, error) {
 		return nil, err
 	}
 
+	details, err := reportDetailsPacket(conf.ReportDetails)
+
+	if err != nil {
+		store.Close()
+		return nil, err
+	}
+
+	if conf.Velocity.Enabled && conf.Velocity.Secret == "" {
+		store.Close()
+		return nil, errors.New("server: velocity.secret must be set to forward players from Velocity")
+	}
+
 	// Like vanilla, a broken icon is logged rather than stopping the server.
 	favicon, err := loadFavicon(conf.World.Directory)
 
@@ -192,9 +224,12 @@ func New(conf *config.Config, log *slog.Logger) (*Server, error) {
 		favicon:    favicon,
 		links:      links,
 		sessions:   auth.NewSessionClient(),
+		profiles:   auth.NewProfileRepository(),
 		sessionID:  uuid.New(),
 		quit:       make(chan struct{}),
 		stopping:   make(chan struct{}),
+
+		reportDetails: details,
 
 		crashReports: "crash-reports",
 		halt:         os.Exit,
@@ -218,6 +253,12 @@ func New(conf *config.Config, log *slog.Logger) (*Server, error) {
 	}
 
 	s.difficulty.Store(int32(diff))
+
+	if err = errors.Join(s.openBanLists(), s.openWhitelist(), s.openUserCache()); err != nil {
+		store.Close()
+		return nil, err
+	}
+
 	s.world.BlockChanged = s.broadcastBlockChange
 	s.world.BlockEntityChanged = s.broadcastBlockEntityChange
 	s.world.Clock = s.gameTime.Load
@@ -240,7 +281,9 @@ func New(conf *config.Config, log *slog.Logger) (*Server, error) {
 func (s *Server) registerFeatures() {
 	for _, register := range []func(){
 		s.registerCommands,
+		s.registerCookies,
 		s.registerChat,
+		s.registerChatSessions,
 		s.registerInventory,
 		s.registerMovement,
 		s.registerClientLoading,
@@ -272,6 +315,7 @@ func (s *Server) registerFeatures() {
 		s.registerVelocity,
 		s.registerEntityTracking,
 		s.registerKeepAlive,
+		s.registerRateLimit,
 		s.registerIdleTimeout,
 		s.registerTabList,
 		s.registerServerData,
@@ -283,6 +327,11 @@ func (s *Server) registerFeatures() {
 		s.registerArmSwing,
 		s.registerGameModeCommand,
 		s.registerListCommand,
+		s.registerBanCommands,
+		s.registerWhitelistCommand,
+		s.registerKickCommand,
+		s.registerTransferCommand,
+		s.registerReconfiguration,
 		s.registerPregen,
 		s.registerStopCommand,
 		s.registerAutosave,
@@ -351,6 +400,11 @@ func (s *Server) Serve(ln net.Listener) error {
 
 	s.startRcon()
 	s.startQuery()
+
+	if s.servicesKeys.Load() == nil {
+		s.wg.Add(1)
+		go s.fetchServicesKeys()
+	}
 
 	for {
 		raw, err := ln.Accept()
@@ -463,6 +517,15 @@ func (s *Server) playerByName(name string) *Player {
 	}
 
 	return nil
+}
+
+// playerByID returns the player in the world with a UUID, or nil if there
+// is none.
+func (s *Server) playerByID(id uuid.UUID) *Player {
+	s.mu.RLock()
+	defer s.mu.RUnlock()
+
+	return s.players[id]
 }
 
 // playerByEntityID returns the joined player with an entity ID, or nil if

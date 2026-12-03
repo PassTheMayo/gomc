@@ -155,3 +155,33 @@ func readOptionalComponent(r *protocol.Reader) *text.Component {
 
 	return &c
 }
+
+// Size limits of a chat session's profile key.
+const (
+	maxPublicKeySize    = 512
+	maxKeySignatureSize = 4096
+)
+
+// ChatSessionUpdate starts a player's chat session: the key its client signs
+// chat with, which Mojang signed for the player's profile, and when the key
+// expires, in Unix milliseconds.
+type ChatSessionUpdate struct {
+	SessionID    uuid.UUID
+	ExpiresAt    int64
+	PublicKey    []byte
+	KeySignature []byte
+}
+
+func (p *ChatSessionUpdate) Encode(w *protocol.Writer) {
+	w.UUID(p.SessionID)
+	w.Long(p.ExpiresAt)
+	w.ByteArray(p.PublicKey)
+	w.ByteArray(p.KeySignature)
+}
+
+func (p *ChatSessionUpdate) Decode(r *protocol.Reader) {
+	p.SessionID = r.UUID()
+	p.ExpiresAt = r.Long()
+	p.PublicKey = r.ByteArray(maxPublicKeySize)
+	p.KeySignature = r.ByteArray(maxKeySignatureSize)
+}

@@ -1,6 +1,7 @@
 package uuid
 
 import (
+	"encoding/json"
 	"strings"
 	"testing"
 )
@@ -29,5 +30,20 @@ func TestParse(t *testing.T) {
 
 	if u[6]>>4 != 4 {
 		t.Error("New must produce version 4 UUIDs")
+	}
+}
+
+func TestJSON(t *testing.T) {
+	u := New()
+	data, err := json.Marshal(u)
+
+	if err != nil || string(data) != `"`+u.String()+`"` {
+		t.Fatalf("encoded as %s, %v", data, err)
+	}
+
+	var decoded UUID
+
+	if err = json.Unmarshal(data, &decoded); err != nil || decoded != u {
+		t.Fatalf("decoded as %v, %v", decoded, err)
 	}
 }

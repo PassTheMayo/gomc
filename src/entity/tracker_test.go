@@ -21,14 +21,20 @@ func (e *fakeEntity) Type() int32     { return 7 }
 func (e *fakeEntity) State() State    { return e.state }
 
 type fakeViewer struct {
-	id   int32
-	sent []packet.Packet
+	id      int32
+	sent    []packet.Packet
+	bundles int
 }
 
 func (v *fakeViewer) ID() int32                   { return v.id }
 func (v *fakeViewer) View() (world.ChunkPos, int) { return world.ChunkPos{}, 2 }
 func (v *fakeViewer) Send(pk packet.Packet)       { v.sent = append(v.sent, pk) }
 func (v *fakeViewer) take() (out []packet.Packet) { out, v.sent = v.sent, nil; return out }
+
+func (v *fakeViewer) SendBundle(pks []packet.Packet) {
+	v.sent = append(v.sent, pks...)
+	v.bundles++
+}
 
 func TestTracker(t *testing.T) {
 	sneaking := packet.EntityDataValue{Index: packet.DataPose, Type: packet.DataTypePose, Pose: packet.PoseCrouching}
@@ -39,8 +45,8 @@ func TestTracker(t *testing.T) {
 	// An entity in view spawns, and a viewer never sees itself.
 	tr.Update([]Entity{e, &fakeEntity{id: 2}}, []Viewer{v})
 
-	if sent := v.take(); len(sent) != 1 {
-		t.Fatalf("first update sent %#v, want one spawn packet", sent)
+	if sent := v.take(); len(sent) != 1 || v.bundles != 1 {
+		t.Fatalf("first update sent %#v in %d bundles, want one bundled spawn packet", sent, v.bundles)
 	} else if add, ok := sent[0].(*packet.AddEntity); !ok || add.EntityID != 1 || add.Type != 7 {
 		t.Fatalf("spawned %#v", sent[0])
 	}

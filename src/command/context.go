@@ -1,6 +1,9 @@
 package command
 
-import "main/src/text"
+import (
+	"main/src/text"
+	"main/src/uuid"
+)
 
 // Permission levels, which decide the commands a source may use, like
 // vanilla's PermissionLevel. Operators have one of the levels from
@@ -70,6 +73,11 @@ func (c *Context) Bool(name string) bool {
 // GameMode returns the ID of the game mode argument called name.
 func (c *Context) GameMode(name string) int32 {
 	return c.values[name].(int32)
+}
+
+// UUID returns the value of the UUID argument called name.
+func (c *Context) UUID(name string) uuid.UUID {
+	return c.values[name].(uuid.UUID)
 }
 
 // String returns the value of the text argument called name, such as a

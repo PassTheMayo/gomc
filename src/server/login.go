@@ -19,8 +19,8 @@ import (
 // validName matches the player names the vanilla server accepts offline.
 var validName = regexp.MustCompile(`^[a-zA-Z0-9_]{1,16}$`)
 
-// login authenticates the player. It returns false if the connection was
-// rejected or lost.
+// login authenticates the player and checks that it may join. It returns
+// false if the connection was rejected or lost.
 func (s *session) login() bool {
 	prof, err := s.authenticate()
 
@@ -32,8 +32,8 @@ func (s *session) login() bool {
 	s.profile = prof
 	s.log = s.log.With("player", prof.Name)
 
-	if s.srv.playerCount() >= s.srv.conf.MaxPlayers {
-		s.disconnect(text.Translatable("multiplayer.disconnect.server_full"))
+	if reason, refused := s.srv.refuseLogin(s.addr, prof); refused {
+		s.disconnect(reason)
 		return false
 	}
 
@@ -44,7 +44,7 @@ func (s *session) login() bool {
 
 	s.send(&packet.LoginFinished{Profile: prof, SessionID: s.srv.sessionID})
 
-	p, err := s.read(false)
+	p, err := s.readLogin()
 
 	if err != nil {
 		return false
@@ -60,10 +60,29 @@ func (s *session) login() bool {
 	return true
 }
 
-// authenticate reads the login start packet and returns the player's
-// profile, verified with the session server in online mode.
-func (s *session) authenticate() (profile.GameProfile, error) {
+// readLogin reads the next login packet. Like vanilla, a client that
+// answers a question the server didn't ask is disconnected.
+func (s *session) readLogin() (packet.Packet, error) {
 	p, err := s.read(false)
+
+	if err != nil {
+		return nil, err
+	}
+
+	switch p.(type) {
+	case *packet.CookieResponse, *packet.CustomQueryAnswer:
+		s.disconnect(unexpectedQueryResponse)
+		return nil, fmt.Errorf("unexpected %T", p)
+	}
+
+	return p, nil
+}
+
+// authenticate reads the login start packet and returns the player's
+// profile: the one its proxy forwards, the one the session server verifies
+// in online mode, or one made up from its name.
+func (s *session) authenticate() (profile.GameProfile, error) {
+	p, err := s.readLogin()
 
 	if err != nil {
 		return profile.GameProfile{}, err
@@ -75,16 +94,19 @@ func (s *session) authenticate() (profile.GameProfile, error) {
 		return profile.GameProfile{}, fmt.Errorf("expected login start, got %T", p)
 	}
 
-	if !s.srv.conf.OnlineMode {
-		if !validName.MatchString(hello.Name) {
-			s.disconnect(text.Translatable("multiplayer.disconnect.invalid_player_data"))
-			return profile.GameProfile{}, fmt.Errorf("invalid player name %q", hello.Name)
-		}
-
-		return profile.GameProfile{ID: uuid.OfflinePlayer(hello.Name), Name: hello.Name}, nil
+	switch {
+	case s.srv.conf.Velocity.Enabled:
+		return s.forwardedProfile()
+	case s.srv.conf.OnlineMode:
+		return s.verify(hello.Name)
 	}
 
-	return s.verify(hello.Name)
+	if !validName.MatchString(hello.Name) {
+		s.disconnect(text.Translatable("multiplayer.disconnect.invalid_player_data"))
+		return profile.GameProfile{}, fmt.Errorf("invalid player name %q", hello.Name)
+	}
+
+	return profile.GameProfile{ID: uuid.OfflinePlayer(hello.Name), Name: hello.Name}, nil
 }
 
 // verify performs the encryption handshake and asks the session server
@@ -95,7 +117,7 @@ func (s *session) verify(name string) (profile.GameProfile, error) {
 
 	s.send(&packet.EncryptionRequest{PublicKey: s.srv.keys.PublicDER, Challenge: challenge, ShouldAuthenticate: true})
 
-	p, err := s.read(false)
+	p, err := s.readLogin()
 
 	if err != nil {
 		return profile.GameProfile{}, err
@@ -126,7 +148,15 @@ func (s *session) verify(name string) (profile.GameProfile, error) {
 	ctx, cancel := context.WithTimeout(context.Background(), 10*time.Second)
 	defer cancel()
 
-	prof, err := s.srv.sessions.HasJoined(ctx, name, auth.ServerHash("", secret, s.srv.keys.PublicDER))
+	// With prevent_proxy_connections, the session server also checks that
+	// the player authenticated from the address it joins from.
+	var ip string
+
+	if s.srv.conf.PreventProxyConnections {
+		ip = s.addr
+	}
+
+	prof, err := s.srv.sessions.HasJoined(ctx, name, auth.ServerHash("", secret, s.srv.keys.PublicDER), ip)
 
 	switch {
 	case errors.Is(err, auth.ErrNotAuthenticated):

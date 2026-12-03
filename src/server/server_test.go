@@ -94,6 +94,10 @@ func startServerLogging(t *testing.T, conf *config.Config, w io.Writer) (*Server
 	// tries first this way, so tests know where they stand.
 	srv.spawnOffset = func(count int) int { return count / 2 }
 
+	// Tests never fetch Mojang's keys; those that verify chat keys set
+	// their own.
+	srv.servicesKeys.Store(&auth.ServicesKeys{})
+
 	ln, err := net.Listen("tcp", "127.0.0.1:0")
 
 	if err != nil {
@@ -133,6 +137,7 @@ type testClient struct {
 	entityID   int32
 	teleported bool
 	links      *packet.ServerLinks
+	details    *packet.CustomReportDetails
 }
 
 func dial(t *testing.T, addr string) *testClient {
@@ -178,22 +183,27 @@ func (c *testClient) next() packet.Packet {
 
 	switch p := p.(type) {
 	case *packet.KeepAlive:
-		// The server may already be closing the connection, as when it
-		// kicks the client, so a failed answer is no error.
-		if c.in == packet.PlayClientbound {
-			_ = c.conn.WritePacket(c.out.ID(p), packet.Encode(&packet.KeepAlive{ID: p.ID}))
+		if c.in == packet.PlayClientbound || c.in == packet.ConfigurationClientbound {
+			c.answer(&packet.KeepAlive{ID: p.ID})
 		}
 	case *packet.PlayerPosition:
 		c.pos = [3]float64{p.X, p.Y, p.Z}
 		c.teleported = true
-		c.send(&packet.AcceptTeleportation{TeleportID: p.TeleportID, X: p.X, Y: p.Y, Z: p.Z, Yaw: p.Yaw, Pitch: p.Pitch})
+		c.answer(&packet.AcceptTeleportation{TeleportID: p.TeleportID, X: p.X, Y: p.Y, Z: p.Z, Yaw: p.Yaw, Pitch: p.Pitch})
 	case *packet.LevelChunkWithLight:
 		c.chunks[world.ChunkPos{X: p.X, Z: p.Z}] = p
 	case *packet.ChunkBatchFinished:
-		c.send(&packet.ChunkBatchReceived{DesiredChunksPerTick: 25})
+		c.answer(&packet.ChunkBatchReceived{DesiredChunksPerTick: 25})
 	}
 
 	return p
+}
+
+// answer sends what the vanilla client answers on its own. The server may
+// already be closing the connection, as when it kicks the client, so a
+// failed answer is no error.
+func (c *testClient) answer(p packet.Packet) {
+	_ = c.conn.WritePacket(c.out.ID(p), packet.Encode(p))
 }
 
 // waitTimeout bounds waitFor. The server sends the time every second, so a
@@ -277,6 +287,8 @@ func (c *testClient) configure() *packet.Login {
 			registries++
 		case *packet.ServerLinks:
 			c.links = p
+		case *packet.CustomReportDetails:
+			c.details = p
 		case *packet.UpdateTags:
 			tags = p
 		case *packet.FinishConfiguration:

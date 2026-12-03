@@ -78,3 +78,22 @@ func (u UUID) String() string {
 
 	return string(b[:])
 }
+
+// MarshalText implements encoding.TextMarshaler with the dashed form.
+func (u UUID) MarshalText() ([]byte, error) {
+	return []byte(u.String()), nil
+}
+
+// UnmarshalText implements encoding.TextUnmarshaler, accepting UUIDs with or
+// without dashes.
+func (u *UUID) UnmarshalText(b []byte) error {
+	parsed, err := Parse(string(b))
+
+	if err != nil {
+		return err
+	}
+
+	*u = parsed
+
+	return nil
+}

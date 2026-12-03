@@ -73,6 +73,10 @@ type Player struct {
 	// it may still write on it.
 	editingSign *block.Pos
 
+	// chatKey is the chat key Mojang signed for the player that its client
+	// last started a chat session with, or nil.
+	chatKey *chatKey
+
 	// Experience: the player's points and levels, whether its client must
 	// be told them, when it last heard the level up sound, and how many ticks
 	// until it can collect the next experience orb.
@@ -179,8 +183,21 @@ func (p *Player) GameMode() int32 {
 	return p.gameMode.Load()
 }
 
+// Send sends a packet to the player. Packets for a player that already left
+// the world, as when its client went back to the configuration phase, are
+// dropped.
 func (p *Player) Send(pk packet.Packet) {
-	p.session.send(pk)
+	if p.session.player.Load() == p {
+		p.session.send(pk)
+	}
+}
+
+// SendBundle implements entity.Viewer: the player's client applies the
+// packets together.
+func (p *Player) SendBundle(pks []packet.Packet) {
+	if p.session.player.Load() == p {
+		p.session.sendBundle(pks)
+	}
 }
 
 // Reply implements command.Source by showing the message in chat.

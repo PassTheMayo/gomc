@@ -87,3 +87,15 @@ func (b *reader) enableDecryption(s cipher.Stream) {
 	s.XORKeyStream(b.buf[b.r:b.w], b.buf[b.r:b.w])
 	b.stream = s
 }
+
+// peek returns the buffered bytes without consuming them, waiting for the
+// first ones if there are none.
+func (b *reader) peek() ([]byte, error) {
+	for b.r == b.w {
+		if err := b.fill(); err != nil {
+			return nil, err
+		}
+	}
+
+	return b.buf[b.r:b.w], nil
+}

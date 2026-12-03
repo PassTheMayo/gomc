@@ -157,9 +157,9 @@ func (t *Tracker) updateViewer(v Viewer, entities []Entity, states map[int32]Sta
 				v.Send(pk)
 			}
 		case world.InView(center, radius, states[id].ChunkPos()):
-			for _, pk := range spawnPackets(e, states[id]) {
-				v.Send(pk)
-			}
+			// Like vanilla's addPairing, the client gets everything about
+			// the entity at once, so it never shows it half set up.
+			v.SendBundle(spawnPackets(e, states[id]))
 
 			visible[id] = true
 		}

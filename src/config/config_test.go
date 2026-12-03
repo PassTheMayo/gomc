@@ -116,3 +116,42 @@ func TestPersist(t *testing.T) {
 		t.Fatal(err)
 	}
 }
+
+func TestReportDetailsAndVelocityFromEnvironment(t *testing.T) {
+	t.Setenv("REPORT_DETAILS", "Server=Lobby, Contact=admin@example.com")
+	t.Setenv("VELOCITY_ENABLED", "true")
+	t.Setenv("VELOCITY_SECRET", "s3cret")
+
+	c := New()
+	c.readEnvVars()
+
+	want := map[string]string{"Server": "Lobby", "Contact": "admin@example.com"}
+
+	if !reflect.DeepEqual(c.ReportDetails, want) || !c.Velocity.Enabled || c.Velocity.Secret != "s3cret" {
+		t.Fatalf("read report details %v and velocity %+v", c.ReportDetails, c.Velocity)
+	}
+}
+
+// Lists like the ban lists are kept beside the configuration file.
+func TestFilePath(t *testing.T) {
+	dir := t.TempDir()
+	file := filepath.Join(dir, "config.yml")
+
+	if err := os.WriteFile(file, nil, 0o644); err != nil {
+		t.Fatal(err)
+	}
+
+	c := New()
+
+	if got := c.FilePath("whitelist.json"); got != "" {
+		t.Fatalf("a configuration without a file put the whitelist at %q", got)
+	}
+
+	if err := c.ReadFile(file); err != nil {
+		t.Fatal(err)
+	}
+
+	if got, want := c.FilePath("whitelist.json"), filepath.Join(dir, "whitelist.json"); got != want {
+		t.Fatalf("whitelist at %q, want %q", got, want)
+	}
+}

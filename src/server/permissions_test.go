@@ -127,6 +127,8 @@ func TestConsoleCommands(t *testing.T) {
 	a.login("Alice")
 	waitFor[*packet.Commands](a, nil)
 
+	waitJoined(t, srv, "Alice")
+
 	srv.RunConsoleCommand("/list")
 	srv.RunConsoleCommand("gamemode spectator Alice")
 

@@ -43,9 +43,16 @@ func configurationPackets() []packet.Packet {
 // defaultClientInformation is assumed until the client reports its settings.
 var defaultClientInformation = packet.ClientInformation{Locale: "en_us", ViewDistance: 2, ChatColors: true, MainHand: 1}
 
-// configure sends the server brand, feature flags, registries and tags. It
-// returns false if the connection was rejected or lost.
+// configure runs the configuration phase. It returns true once the client
+// enters play and false if the connection was rejected or lost. The first
+// time, it sends the server brand, links, report details, feature flags,
+// registries and tags; a client the server sent back later waits until the
+// server lets it return.
 func (s *session) configure() bool {
+	if s.reconfiguring.Load() {
+		return s.waitInConfiguration()
+	}
+
 	s.clientInfo = defaultClientInformation
 
 	brand := protocol.NewWriter()
@@ -55,6 +62,10 @@ func (s *session) configure() bool {
 
 	if len(s.srv.links) > 0 {
 		s.send(&packet.ServerLinks{Links: s.srv.links})
+	}
+
+	if s.srv.reportDetails != nil {
+		s.send(s.srv.reportDetails)
 	}
 
 	s.send(&packet.UpdateEnabledFeatures{Features: []string{"minecraft:vanilla"}})
@@ -70,6 +81,9 @@ func (s *session) configure() bool {
 		switch p := p.(type) {
 		case *packet.ClientInformation:
 			s.clientInfo = *p
+		case *packet.CookieResponse:
+			s.disconnect(unexpectedQueryResponse)
+			return false
 		case *packet.SelectKnownPacks:
 			if !slices.Contains(p.Packs, corePack) {
 				s.disconnect(text.Text("This server requires the vanilla " + version.Name + " client"))
@@ -82,8 +96,21 @@ func (s *session) configure() bool {
 
 			s.send(&packet.FinishConfiguration{})
 		case *packet.FinishConfiguration:
-			s.setState(statePlay, packet.PlayServerbound, packet.PlayClientbound)
-			return true
+			return s.enterPlay()
 		}
 	}
+}
+
+// enterPlay switches to play once the client finished configuring, unless
+// the player may no longer join, as when it was banned in the meantime, like
+// vanilla's handleConfigurationFinished.
+func (s *session) enterPlay() bool {
+	if reason, refused := s.srv.refuseLogin(s.addr, s.profile); refused {
+		s.disconnect(reason)
+		return false
+	}
+
+	s.setState(statePlay, packet.PlayServerbound, packet.PlayClientbound)
+
+	return true
 }

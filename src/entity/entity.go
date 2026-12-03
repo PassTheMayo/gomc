@@ -72,4 +72,8 @@ type Viewer interface {
 
 	// Send sends a packet to the viewer.
 	Send(pk packet.Packet)
+
+	// SendBundle sends packets that the viewer's client applies together,
+	// in the same tick.
+	SendBundle(pks []packet.Packet)
 }

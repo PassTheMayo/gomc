@@ -3,6 +3,7 @@ package server
 import (
 	"encoding/base64"
 	"encoding/json"
+	"errors"
 	"fmt"
 
 	"main/src/packet"
@@ -30,8 +31,21 @@ func (s *session) handshake() (int32, error) {
 	case packet.IntentLogin, packet.IntentTransfer:
 		s.setState(stateLogin, packet.LoginServerbound, packet.LoginClientbound)
 
+		// Like vanilla, transferred clients are refused before their version
+		// is checked.
+		if intention.Intent == packet.IntentTransfer && !s.srv.conf.AcceptsTransfers {
+			s.disconnect(text.Translatable("multiplayer.disconnect.transfers_disabled"))
+			return 0, errors.New("transfers are disabled")
+		}
+
 		if intention.ProtocolVersion != version.Protocol {
-			s.disconnect(text.Translatable("multiplayer.disconnect.incompatible", text.Text(version.Name)))
+			key := "multiplayer.disconnect.incompatible"
+
+			if intention.ProtocolVersion < oldestUpdatableProtocol {
+				key = "multiplayer.disconnect.outdated_client"
+			}
+
+			s.disconnect(text.Translatable(key, text.Text(version.Name)))
 
 			return 0, fmt.Errorf("unsupported protocol version %d", intention.ProtocolVersion)
 		}
@@ -41,6 +55,11 @@ func (s *session) handshake() (int32, error) {
 
 	return intention.Intent, nil
 }
+
+// oldestUpdatableProtocol is the protocol of 1.16.5. Vanilla tells clients
+// older than that they are outdated, and any other client that its version
+// is incompatible.
+const oldestUpdatableProtocol = 754
 
 // statusResponse is the server list entry.
 type statusResponse struct {

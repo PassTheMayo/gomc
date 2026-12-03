@@ -10,8 +10,15 @@ func (s *Server) registerCommands() {
 	s.commands.Inform = s.informAdmins
 	s.router.onJoin(s.sendPermissionLevel)
 
-	on(&s.router, func(p *Player, pk *packet.ChatCommand) {
-		p.session.log.Info("Player ran a command", "command", pk.Command)
-		s.commands.Execute(p, pk.Command)
-	})
+	on(&s.router, func(p *Player, pk *packet.ChatCommand) { s.runPlayerCommand(p, pk.Command) })
+
+	// Commands with message arguments come signed, which the server doesn't
+	// check, like the unsigned chat it relays.
+	on(&s.router, func(p *Player, pk *packet.ChatCommandSigned) { s.runPlayerCommand(p, pk.Command) })
+}
+
+// runPlayerCommand runs a command a player typed.
+func (s *Server) runPlayerCommand(p *Player, line string) {
+	p.session.log.Info("Player ran a command", "command", line)
+	s.commands.Execute(p, line)
 }

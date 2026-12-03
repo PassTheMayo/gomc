@@ -85,7 +85,7 @@ func (p *PlayerInfoUpdate) Encode(w *protocol.Writer) {
 
 		if p.Actions&InfoAddPlayer != 0 {
 			w.String(e.Profile.Name)
-			writeProperties(w, e.Profile.Properties)
+			profile.WriteProperties(w, e.Profile.Properties)
 		}
 
 		if p.Actions&InfoInitializeChat != 0 {
@@ -129,7 +129,7 @@ func (p *PlayerInfoUpdate) Decode(r *protocol.Reader) {
 
 		if p.Actions&InfoAddPlayer != 0 {
 			e.Profile.Name = r.String(16)
-			e.Profile.Properties = readProperties(r)
+			e.Profile.Properties = profile.ReadProperties(r)
 		}
 
 		if p.Actions&InfoInitializeChat != 0 && r.Bool() {

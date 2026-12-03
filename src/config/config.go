@@ -5,6 +5,7 @@ import (
 	"path/filepath"
 	"strconv"
 	"strings"
+	"sync"
 
 	"gopkg.in/yaml.v3"
 )
@@ -28,26 +29,32 @@ func New() *Config {
 }
 
 type Config struct {
-	Host                  string       `yaml:"host"`
-	Port                  uint16       `yaml:"port"`
-	Motd                  string       `yaml:"motd"`
-	MaxPlayers            int          `yaml:"max_players"`
-	OnlineMode            bool         `yaml:"online_mode"`
-	CompressionThreshold  int          `yaml:"compression_threshold"`
-	ViewDistance          int          `yaml:"view_distance"`
-	SimulationDistance    int          `yaml:"simulation_distance"`
-	GameMode              string       `yaml:"game_mode"`
-	ForceGameMode         bool         `yaml:"force_game_mode"`
-	Difficulty            string       `yaml:"difficulty"`
-	Hardcore              bool         `yaml:"hardcore"`
-	PlayerIdleTimeout     int          `yaml:"player_idle_timeout"`
-	SpawnProtection       int          `yaml:"spawn_protection"`
-	MaxTickTime           int64        `yaml:"max_tick_time"`
-	Operators             []Operator   `yaml:"operators"`
-	OpPermissionLevel     int          `yaml:"op_permission_level"`
-	BroadcastConsoleToOps bool         `yaml:"broadcast_console_to_ops"`
-	ServerLinks           []ServerLink `yaml:"server_links"`
-	Query                 struct {
+	Host                    string            `yaml:"host"`
+	Port                    uint16            `yaml:"port"`
+	Motd                    string            `yaml:"motd"`
+	MaxPlayers              int               `yaml:"max_players"`
+	OnlineMode              bool              `yaml:"online_mode"`
+	PreventProxyConnections bool              `yaml:"prevent_proxy_connections"`
+	AcceptsTransfers        bool              `yaml:"accepts_transfers"`
+	CompressionThreshold    int               `yaml:"compression_threshold"`
+	RateLimit               int               `yaml:"rate_limit"`
+	ViewDistance            int               `yaml:"view_distance"`
+	SimulationDistance      int               `yaml:"simulation_distance"`
+	GameMode                string            `yaml:"game_mode"`
+	ForceGameMode           bool              `yaml:"force_game_mode"`
+	Difficulty              string            `yaml:"difficulty"`
+	Hardcore                bool              `yaml:"hardcore"`
+	PlayerIdleTimeout       int               `yaml:"player_idle_timeout"`
+	SpawnProtection         int               `yaml:"spawn_protection"`
+	MaxTickTime             int64             `yaml:"max_tick_time"`
+	WhiteList               bool              `yaml:"white_list"`
+	EnforceWhitelist        bool              `yaml:"enforce_whitelist"`
+	Operators               []Operator        `yaml:"operators"`
+	OpPermissionLevel       int               `yaml:"op_permission_level"`
+	BroadcastConsoleToOps   bool              `yaml:"broadcast_console_to_ops"`
+	ServerLinks             []ServerLink      `yaml:"server_links"`
+	ReportDetails           map[string]string `yaml:"report_details"`
+	Query                   struct {
 		Enabled bool   `yaml:"enabled"`
 		Port    uint16 `yaml:"port"`
 	} `yaml:"query"`
@@ -57,6 +64,10 @@ type Config struct {
 		Password       string `yaml:"password"`
 		BroadcastToOps bool   `yaml:"broadcast_to_ops"`
 	} `yaml:"rcon"`
+	Velocity struct {
+		Enabled bool   `yaml:"enabled"`
+		Secret  string `yaml:"secret"`
+	} `yaml:"velocity"`
 	World struct {
 		Directory string `yaml:"directory"`
 		Seed      int64  `yaml:"seed"`
@@ -112,6 +123,21 @@ func (c *Config) ReadFile(file string) error {
 	return nil
 }
 
+// persistMu keeps commands that save settings at the same time from
+// overwriting each other's changes.
+var persistMu sync.Mutex
+
+// FilePath returns the path of a file kept beside the configuration file,
+// like the lists vanilla keeps beside server.properties, or "" for a
+// configuration that wasn't read from a file.
+func (c *Config) FilePath(name string) string {
+	if c.file == "" {
+		return ""
+	}
+
+	return filepath.Join(filepath.Dir(c.file), name)
+}
+
 // Persist saves a top-level setting a command changed to the file the
 // configuration was read from, like the vanilla server rewrites
 // server.properties. Only that setting's line changes, keeping any comment
@@ -121,6 +147,9 @@ func (c *Config) Persist(key, value string) error {
 	if c.file == "" {
 		return nil
 	}
+
+	persistMu.Lock()
+	defer persistMu.Unlock()
 
 	data, err := os.ReadFile(c.file)
 
@@ -206,8 +235,20 @@ func (c *Config) readEnvVars() {
 		c.OnlineMode = parseBool(v)
 	}
 
+	if v := os.Getenv("PREVENT_PROXY_CONNECTIONS"); len(v) > 0 {
+		c.PreventProxyConnections = parseBool(v)
+	}
+
+	if v := os.Getenv("ACCEPTS_TRANSFERS"); len(v) > 0 {
+		c.AcceptsTransfers = parseBool(v)
+	}
+
 	if v := os.Getenv("COMPRESSION_THRESHOLD"); len(v) > 0 {
 		c.CompressionThreshold = int(parseInt(v, 32))
+	}
+
+	if v := os.Getenv("RATE_LIMIT"); len(v) > 0 {
+		c.RateLimit = int(parseInt(v, 32))
 	}
 
 	if v := os.Getenv("VIEW_DISTANCE"); len(v) > 0 {
@@ -246,6 +287,14 @@ func (c *Config) readEnvVars() {
 		c.MaxTickTime = parseInt(v, 64)
 	}
 
+	if v := os.Getenv("WHITE_LIST"); len(v) > 0 {
+		c.WhiteList = parseBool(v)
+	}
+
+	if v := os.Getenv("ENFORCE_WHITELIST"); len(v) > 0 {
+		c.EnforceWhitelist = parseBool(v)
+	}
+
 	if v := os.Getenv("OPERATORS"); len(v) > 0 {
 		c.Operators = parseOperators(v)
 	}
@@ -260,6 +309,10 @@ func (c *Config) readEnvVars() {
 
 	if v := os.Getenv("SERVER_LINKS"); len(v) > 0 {
 		c.ServerLinks = parseServerLinks(v)
+	}
+
+	if v := os.Getenv("REPORT_DETAILS"); len(v) > 0 {
+		c.ReportDetails = parseReportDetails(v)
 	}
 
 	if v := os.Getenv("QUERY_ENABLED"); len(v) > 0 {
@@ -284,6 +337,14 @@ func (c *Config) readEnvVars() {
 
 	if v := os.Getenv("RCON_BROADCAST_TO_OPS"); len(v) > 0 {
 		c.Rcon.BroadcastToOps = parseBool(v)
+	}
+
+	if v := os.Getenv("VELOCITY_ENABLED"); len(v) > 0 {
+		c.Velocity.Enabled = parseBool(v)
+	}
+
+	if v := os.Getenv("VELOCITY_SECRET"); len(v) > 0 {
+		c.Velocity.Secret = v
 	}
 
 	if v := os.Getenv("WORLD_DIRECTORY"); len(v) > 0 {
@@ -333,6 +394,23 @@ func parseServerLinks(v string) []ServerLink {
 	}
 
 	return links
+}
+
+// parseReportDetails reads comma separated name=value pairs.
+func parseReportDetails(v string) map[string]string {
+	details := make(map[string]string)
+
+	for _, pair := range strings.Split(v, ",") {
+		name, value, ok := strings.Cut(pair, "=")
+
+		if !ok {
+			panic("config: REPORT_DETAILS entries must be name=value")
+		}
+
+		details[strings.TrimSpace(name)] = strings.TrimSpace(value)
+	}
+
+	return details
 }
 
 func parsePort(v string) uint16 {

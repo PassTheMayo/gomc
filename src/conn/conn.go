@@ -82,6 +82,24 @@ func (c *Conn) EnableEncryption(secret []byte) error {
 	return nil
 }
 
+// Peek returns the bytes that arrived but weren't read yet, waiting for the
+// first ones if there are none, without consuming them. Like the first read
+// of a Netty handler, it sees the bytes the client sent together.
+func (c *Conn) Peek() ([]byte, error) {
+	return c.in.peek()
+}
+
+// WriteRaw writes bytes without framing them, for protocols older than the
+// framed one.
+func (c *Conn) WriteRaw(b []byte) error {
+	c.wmu.Lock()
+	defer c.wmu.Unlock()
+
+	_, err := c.out.Write(b)
+
+	return err
+}
+
 // ReadPacket reads the next packet and returns its ID and payload.
 func (c *Conn) ReadPacket() (int32, []byte, error) {
 	length, err := protocol.ReadVarInt(c.in)

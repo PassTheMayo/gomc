@@ -325,3 +325,93 @@ func TestBoolFloatAndTimeArguments(t *testing.T) {
 		t.Fatal(err)
 	}
 }
+
+func TestTextArguments(t *testing.T) {
+	var got []string
+	d := &Dispatcher{}
+	d.Register(Literal("ban",
+		GameProfile("targets",
+			Message("reason").Executes(func(ctx *Context) { got = append(got, ctx.String("targets"), ctx.String("reason")) }),
+		).Executes(func(ctx *Context) { got = append(got, ctx.String("targets")) }),
+	), LevelAdmins)
+	d.Register(Literal("transfer",
+		String("hostname", Word("label").Executes(func(ctx *Context) { got = append(got, ctx.String("hostname"), ctx.String("label")) })),
+	), LevelAdmins)
+
+	op := &testSource{level: LevelOwners}
+
+	d.Execute(op, "ban Steve")
+	d.Execute(op, "ban Steve  breaking  the rules ")
+	d.Execute(op, `transfer "my \"server\" \\" lobby`)
+	d.Execute(op, "transfer 'single quoted' x")
+	d.Execute(op, "transfer example.com:25566 y")
+
+	want := []string{"Steve", "Steve", "breaking  the rules ", `my "server" \`, "lobby", "single quoted", "x", "example.com:25566", "y"}
+
+	if strings.Join(got, "|") != strings.Join(want, "|") || len(op.replies) != 0 {
+		t.Fatalf("read %q with replies %+v, want %q", got, op.replies, want)
+	}
+
+	for line, key := range map[string]string{
+		`transfer "unclosed`:     "parsing.quote.expected.end",
+		`transfer "bad\x" label`: "parsing.quote.escape",
+		"ban @a":                 "argument.entity.selector.not_allowed",
+		`transfer "a" b c`:       "command.unknown.argument",
+	} {
+		src := &testSource{level: LevelOwners}
+		d.Execute(src, line)
+
+		if len(src.replies) != 1 || src.replies[0].Translate != key {
+			t.Errorf("%q replied %+v, want %s", line, src.replies, key)
+		}
+	}
+
+	tree := d.Tree(op)
+
+	for _, n := range tree.Nodes {
+		switch n.Name {
+		case "targets":
+			if n.Parser != packet.ParserGameProfile {
+				t.Errorf("targets uses parser %d", n.Parser)
+			}
+		case "reason":
+			if n.Parser != packet.ParserMessage || !n.Executable {
+				t.Errorf("reason is %+v", n)
+			}
+		case "hostname":
+			if n.Parser != packet.ParserString || !bytes.Equal(n.Properties, packet.StringProperties(packet.StringQuotable)) {
+				t.Errorf("hostname is %+v", n)
+			}
+		case "label":
+			if n.Parser != packet.ParserString || !bytes.Equal(n.Properties, packet.StringProperties(packet.StringWord)) {
+				t.Errorf("label is %+v", n)
+			}
+		}
+	}
+}
+
+func TestUUIDAndPlayerArguments(t *testing.T) {
+	var got []string
+	d := &Dispatcher{}
+	d.Register(Literal("debugconfig",
+		Literal("config", Player("target").Executes(func(ctx *Context) { got = append(got, ctx.String("target")) })),
+		Literal("unconfig", UUID("target").Executes(func(ctx *Context) { got = append(got, ctx.UUID("target").String()) })),
+	), LevelAdmins)
+
+	op := &testSource{level: LevelOwners}
+
+	d.Execute(op, "debugconfig config Alex")
+	d.Execute(op, "debugconfig unconfig 853c80ef-3c37-49fd-aa49-938b674adae6")
+	d.Execute(op, "debugconfig unconfig nonsense")
+
+	if strings.Join(got, "|") != "Alex|853c80ef-3c37-49fd-aa49-938b674adae6" ||
+		len(op.replies) != 1 || op.replies[0].Translate != "argument.uuid.invalid" {
+		t.Fatalf("read %q with replies %+v", got, op.replies)
+	}
+
+	for _, n := range d.Tree(op).Nodes {
+		if n.Name == "target" && n.Parser == packet.ParserEntity && !bytes.Equal(n.Properties, []byte{packet.EntitySingle | packet.EntityPlayersOnly}) {
+			t.Errorf("a single player target has flags %v", n.Properties)
+		}
+	}
+}

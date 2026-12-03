@@ -2,12 +2,15 @@ package packet
 
 import (
 	"encoding/json"
+	"errors"
 
 	"main/src/profile"
 	"main/src/protocol"
 	"main/src/text"
 	"main/src/uuid"
 )
+
+var errQueryPayloadTooLarge = errors.New("packet: custom query payload larger than 1048576 bytes")
 
 // LoginHello starts the login with the player's name and claimed UUID.
 type LoginHello struct {
@@ -82,14 +85,14 @@ type LoginFinished struct {
 func (p *LoginFinished) Encode(w *protocol.Writer) {
 	w.UUID(p.Profile.ID)
 	w.String(p.Profile.Name)
-	writeProperties(w, p.Profile.Properties)
+	profile.WriteProperties(w, p.Profile.Properties)
 	w.UUID(p.SessionID)
 }
 
 func (p *LoginFinished) Decode(r *protocol.Reader) {
 	p.Profile.ID = r.UUID()
 	p.Profile.Name = r.String(16)
-	p.Profile.Properties = readProperties(r)
+	p.Profile.Properties = profile.ReadProperties(r)
 	p.SessionID = r.UUID()
 }
 
@@ -119,27 +122,64 @@ func (p *LoginDisconnect) Decode(r *protocol.Reader) {
 	}
 }
 
-// writeProperties writes game profile properties such as skin textures.
-func writeProperties(w *protocol.Writer, props []profile.Property) {
-	protocol.WriteList(w, props, func(prop profile.Property) {
-		w.String(prop.Name)
-		w.String(prop.Value)
-		w.Bool(prop.Signature != "")
+// maxQueryPayload is the largest payload of a custom login query or answer.
+const maxQueryPayload = 1048576
 
-		if prop.Signature != "" {
-			w.String(prop.Signature)
-		}
-	})
+// CustomQuery asks the client a question on a plugin channel during login.
+// Vanilla clients answer every query with no data, as they know no channels.
+type CustomQuery struct {
+	TransactionID int32
+	Channel       string
+	Data          []byte
 }
 
-func readProperties(r *protocol.Reader) []profile.Property {
-	return protocol.ReadList(r, 16, func() profile.Property {
-		prop := profile.Property{Name: r.String(64), Value: r.String(32767)}
+func (p *CustomQuery) Encode(w *protocol.Writer) {
+	w.VarInt(p.TransactionID)
+	w.String(p.Channel)
+	w.Raw(p.Data)
+}
 
-		if r.Bool() {
-			prop.Signature = r.String(1024)
-		}
+func (p *CustomQuery) Decode(r *protocol.Reader) {
+	p.TransactionID = r.VarInt()
+	p.Channel = r.String(32767)
 
-		return prop
-	})
+	if r.Remaining() > maxQueryPayload {
+		r.Fail(errQueryPayloadTooLarge)
+		return
+	}
+
+	p.Data = r.Rest()
+}
+
+// CustomQueryAnswer answers a CustomQuery. Data is nil when the client
+// didn't understand the query.
+type CustomQueryAnswer struct {
+	TransactionID int32
+	Data          []byte
+}
+
+func (p *CustomQueryAnswer) Encode(w *protocol.Writer) {
+	w.VarInt(p.TransactionID)
+	w.Bool(p.Data != nil)
+	w.Raw(p.Data)
+}
+
+func (p *CustomQueryAnswer) Decode(r *protocol.Reader) {
+	p.TransactionID = r.VarInt()
+
+	if !r.Bool() {
+		return
+	}
+
+	if r.Remaining() > maxQueryPayload {
+		r.Fail(errQueryPayloadTooLarge)
+		return
+	}
+
+	p.Data = r.Rest()
+
+	// An empty answer is still an answer.
+	if p.Data == nil {
+		p.Data = []byte{}
+	}
 }

@@ -32,9 +32,15 @@ func NewSessionClient() *SessionClient {
 }
 
 // HasJoined asks the session server whether username joined with serverHash
-// and returns the authenticated profile, including its skin properties.
-func (c *SessionClient) HasJoined(ctx context.Context, username, serverHash string) (profile.GameProfile, error) {
+// and returns the authenticated profile, including its skin properties. With
+// an ip, the session server also checks that the player joined from that
+// address, which keeps players from connecting through proxies.
+func (c *SessionClient) HasJoined(ctx context.Context, username, serverHash, ip string) (profile.GameProfile, error) {
 	query := url.Values{"username": {username}, "serverId": {serverHash}}
+
+	if ip != "" {
+		query.Set("ip", ip)
+	}
 	endpoint := c.BaseURL + "/session/minecraft/hasJoined?" + query.Encode()
 
 	req, err := http.NewRequestWithContext(ctx, http.MethodGet, endpoint, nil)

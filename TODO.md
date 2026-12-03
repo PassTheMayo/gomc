@@ -4,39 +4,39 @@ Everything a server needs to match vanilla Minecraft: Java Edition, grouped by a
 
 ## Networking
 
-- [ ] **Bundle packets**: groups packets so the client applies them together
+- [x] **Bundle packets**: groups packets so the client applies them together, like everything that makes an entity appear
 - [x] **Compression**: zlib for packets above a configurable threshold
-- [ ] **Cookies**: stores and requests cookies on the client
-- [ ] **Custom report details**: extra details added to client crash reports
+- [x] **Cookies**: cookie answers handled like vanilla, which never stores or requests cookies, so an answer in any phase disconnects the client
+- [x] **Custom report details**: extra details from `report_details` added to client crash reports
 - [x] **Encryption**: AES/CFB8 after the online-mode key exchange
-- [x] **Handshake**: reads the intent and rejects clients on a different protocol version
+- [x] **Handshake**: reads the intent and rejects clients on a different protocol version, telling those older than 1.16.5 they are outdated
 - [x] **Keep-alive**: pings every 15 s, kicks after 30 s without a reply and smooths latency
-- [ ] **Legacy server list ping**: replies to pre-1.7 clients
+- [x] **Legacy server list ping**: replies to pre-1.7 clients
 - [x] **Packet framing**: VarInt-length frames with a 2 MiB size limit
-- [ ] **Packet rate limiting**: kicks clients that flood packets
-- [ ] **Play-phase reconfiguration**: sends players back to the configuration phase
+- [x] **Packet rate limiting**: kicks clients that send more packets a second than `rate_limit`
+- [x] **Play-phase reconfiguration**: sends players back to the configuration phase and lets them return, with vanilla's `/debugconfig`
 - [x] **Read timeouts**: drops connections that stop sending
 - [x] **Server links**: configurable links in the pause menu
 - [x] **Server list favicon**: `server-icon.png`, or the world's icon, in the server list and refreshed on join
 - [x] **Server list ping**: answers ping requests with a pong
 - [x] **Server list player sample**: names of up to 12 online players on hover
 - [x] **Server list status**: MOTD, version, online and maximum player counts
-- [x] **Transfer intent**: accepts connections that were transferred from another server
-- [ ] **Transfer packet**: sends players to another server
+- [x] **Transfer intent**: accepts connections that were transferred from another server when `accepts_transfers` is on
+- [x] **Transfer packet**: sends players to another server with `/transfer`
 
 ## Login and Authentication
 
 - [x] **Duplicate logins**: kicks the older session of the same account
-- [ ] **IP bans**: banned addresses can't join
-- [ ] **Login plugin messages**: custom query and answer during login
-- [ ] **Name bans**: banned players can't join and see the reason
+- [x] **IP bans**: banned addresses can't join
+- [x] **Login plugin messages**: custom query and answer during login, used for Velocity's modern forwarding; other answers disconnect the client like vanilla
+- [x] **Name bans**: banned players can't join and see the reason and when the ban ends
 - [x] **Offline mode**: offline UUIDs derived from the player name
 - [x] **Online mode**: RSA key exchange and Mojang session server verification
 - [x] **Player limit**: refuses logins when the server is full
-- [ ] **Prevent proxy connections**: rejects players whose IP differs from the session server's
-- [ ] **Secure chat profile keys**: verifies the chat signing keys players send
+- [x] **Prevent proxy connections**: rejects players whose IP differs from the session server's
+- [x] **Secure chat profile keys**: verifies the chat signing keys players send against Mojang's keys
 - [x] **Skins**: profile properties passed on to all players
-- [ ] **Whitelist**: only listed players may join
+- [x] **Whitelist**: only listed players and operators may join, and `enforce_whitelist` kicks those removed
 
 ## Configuration Phase
 
@@ -484,7 +484,7 @@ Everything a server needs to match vanilla Minecraft: Java Edition, grouped by a
 - [ ] **Vanilla commands**
   - [ ] **`/advancement`**
   - [ ] **`/attribute`**
-  - [ ] **`/ban`, `/ban-ip`, `/banlist`, `/pardon` and `/pardon-ip`**
+  - [x] **`/ban`, `/ban-ip`, `/banlist`, `/pardon` and `/pardon-ip`**
   - [ ] **`/bossbar`**
   - [ ] **`/clear`**
   - [ ] **`/clone`**
@@ -506,7 +506,7 @@ Everything a server needs to match vanilla Minecraft: Java Edition, grouped by a
   - [ ] **`/give`**
   - [ ] **`/help`**
   - [ ] **`/item`**
-  - [ ] **`/kick`**
+  - [x] **`/kick`**
   - [ ] **`/kill`**
   - [x] **`/list`**
   - [ ] **`/locate`**
@@ -544,12 +544,12 @@ Everything a server needs to match vanilla Minecraft: Java Edition, grouped by a
   - [x] **`/tick`**
   - [ ] **`/time`**
   - [ ] **`/title`**
-  - [ ] **`/transfer`**
+  - [x] **`/transfer`**
   - [ ] **`/trigger`**
   - [ ] **`/version`**
   - [ ] **`/waypoint`**
   - [ ] **`/weather`**
-  - [ ] **`/whitelist`**
+  - [x] **`/whitelist`**
   - [ ] **`/worldborder`**
 
 ## Interface

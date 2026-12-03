@@ -19,15 +19,22 @@ import (
 	"main/src/worldgen"
 )
 
-// play runs the play state until the connection ends.
-func (s *session) play() {
+// play runs the play state with a new player in the world. It returns true
+// when the client goes back to the configuration phase, and false when the
+// connection ends.
+func (s *session) play() bool {
 	s.startQueue()
+	s.reconfiguring.Store(false)
 
 	p := s.srv.newPlayer(s)
-	s.player = p
+	s.player.Store(p)
 
 	s.srv.join(p)
-	defer s.srv.leave(p)
+
+	defer func() {
+		s.srv.leave(p)
+		s.player.Store(nil)
+	}()
 
 	for {
 		_ = s.conn.SetReadDeadline(time.Now().Add(readTimeout))
@@ -35,7 +42,20 @@ func (s *session) play() {
 		pk, err := s.read(true)
 
 		if err != nil {
-			return
+			return false
+		}
+
+		// Vanilla clients only acknowledge a return to the configuration
+		// phase the server asked for.
+		if _, ok := pk.(*packet.ConfigurationAcknowledged); ok {
+			if !s.reconfiguring.Load() {
+				s.disconnect(text.Translatable("disconnect.packetError"))
+				return false
+			}
+
+			s.setState(stateConfiguration, packet.ConfigurationServerbound, packet.ConfigurationClientbound)
+
+			return true
 		}
 
 		if err = s.srv.router.dispatch(p, pk); err != nil {
@@ -47,7 +67,7 @@ func (s *session) play() {
 
 			s.disconnect(reason)
 
-			return
+			return false
 		}
 	}
 }
@@ -167,7 +187,7 @@ func (s *Server) join(p *Player) {
 		ShowDeathScreen:    !s.rules.Bool(gamerule.ImmediateRespawn),
 		LimitedCrafting:    s.rules.Bool(gamerule.LimitedCrafting),
 		Spawn:              s.spawnInfo(p),
-		OnlineMode:         s.conf.OnlineMode,
+		OnlineMode:         s.authenticatesPlayers(),
 	})
 
 	s.router.join(p)
@@ -193,6 +213,8 @@ func (s *Server) join(p *Player) {
 
 	s.broadcast(&packet.SystemChat{Content: text.Translatable("multiplayer.player.joined", text.Text(p.Profile.Name)).Colored(text.Yellow)})
 	p.session.log.Info("Player joined", "uuid", p.Profile.ID.String(), "entity_id", p.EntityID)
+
+	s.cacheProfile(p.Profile)
 }
 
 // leave removes the player from the world and saves it.

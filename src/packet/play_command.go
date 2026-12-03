@@ -15,6 +15,52 @@ type ChatCommand struct {
 func (p *ChatCommand) Encode(w *protocol.Writer) { w.String(p.Command) }
 func (p *ChatCommand) Decode(r *protocol.Reader) { p.Command = r.String(32767) }
 
+// maxArgumentSignatures is how many signed arguments a command may carry.
+const maxArgumentSignatures = 8
+
+// ArgumentSignature is the signature of a command's message argument.
+type ArgumentSignature struct {
+	Name      string
+	Signature []byte
+}
+
+// ChatCommandSigned is a command with message arguments, like /msg, which
+// clients send this way even without a chat session to sign them with.
+// Timestamp, Salt, Signatures and LastSeen take part in secure chat, which
+// the server doesn't verify.
+type ChatCommandSigned struct {
+	Command    string
+	Timestamp  int64
+	Salt       int64
+	Signatures []ArgumentSignature
+	LastSeen   LastSeenUpdate
+}
+
+func (p *ChatCommandSigned) Encode(w *protocol.Writer) {
+	w.String(p.Command)
+	w.Long(p.Timestamp)
+	w.Long(p.Salt)
+	protocol.WriteList(w, p.Signatures, func(s ArgumentSignature) {
+		w.String(s.Name)
+		w.Raw(s.Signature)
+	})
+	w.VarInt(p.LastSeen.Offset)
+	w.Raw(p.LastSeen.Acknowledged[:])
+	w.UByte(p.LastSeen.Checksum)
+}
+
+func (p *ChatCommandSigned) Decode(r *protocol.Reader) {
+	p.Command = r.String(32767)
+	p.Timestamp = r.Long()
+	p.Salt = r.Long()
+	p.Signatures = protocol.ReadList(r, maxArgumentSignatures, func() ArgumentSignature {
+		return ArgumentSignature{Name: r.String(16), Signature: r.Raw(signatureLength)}
+	})
+	p.LastSeen.Offset = r.VarInt()
+	copy(p.LastSeen.Acknowledged[:], r.Raw(len(p.LastSeen.Acknowledged)))
+	p.LastSeen.Checksum = r.UByte()
+}
+
 // Command node types.
 const (
 	NodeRoot     uint8 = 0
@@ -33,12 +79,23 @@ const (
 
 // Argument parser IDs from the minecraft:command_argument_type registry.
 const (
-	ParserBool     int32 = 0
-	ParserFloat    int32 = 1
-	ParserInteger  int32 = 3
-	ParserEntity   int32 = 6
-	ParserGameMode int32 = 42
-	ParserTime     int32 = 43
+	ParserBool        int32 = 0
+	ParserFloat       int32 = 1
+	ParserInteger     int32 = 3
+	ParserString      int32 = 5
+	ParserEntity      int32 = 6
+	ParserGameProfile int32 = 7
+	ParserMessage     int32 = 20
+	ParserGameMode    int32 = 42
+	ParserTime        int32 = 43
+	ParserUUID        int32 = 61
+)
+
+// String argument modes, a string parser's only property.
+const (
+	StringWord int32 = iota
+	StringQuotable
+	StringGreedy
 )
 
 // Number parser flags marking which bounds follow.
@@ -47,9 +104,12 @@ const (
 	numberHasMax uint8 = 0x02
 )
 
-// EntityPlayersOnly is set in an entity argument's flags, its only property,
-// when the argument only accepts players.
-const EntityPlayersOnly uint8 = 0x02
+// Entity argument flags, its only property: EntitySingle when it accepts
+// one entity and EntityPlayersOnly when it only accepts players.
+const (
+	EntitySingle      uint8 = 0x01
+	EntityPlayersOnly uint8 = 0x02
+)
 
 var errUnsupportedNode = errors.New("packet: unsupported command node")
 
@@ -80,9 +140,13 @@ var parserProperties = map[int32]func(r *protocol.Reader){
 			r.Int()
 		}
 	},
-	ParserEntity:   func(r *protocol.Reader) { r.UByte() },
-	ParserGameMode: func(*protocol.Reader) {},
-	ParserTime:     func(r *protocol.Reader) { r.Int() },
+	ParserString:      func(r *protocol.Reader) { r.VarInt() },
+	ParserEntity:      func(r *protocol.Reader) { r.UByte() },
+	ParserGameProfile: func(*protocol.Reader) {},
+	ParserMessage:     func(*protocol.Reader) {},
+	ParserGameMode:    func(*protocol.Reader) {},
+	ParserTime:        func(r *protocol.Reader) { r.Int() },
+	ParserUUID:        func(*protocol.Reader) {},
 }
 
 // IntegerProperties encodes the bounds of an integer argument. math.MinInt32
@@ -135,6 +199,14 @@ func FloatProperties(min, max float32) []byte {
 	if bounds&numberHasMax != 0 {
 		w.Float(max)
 	}
+
+	return w.Bytes()
+}
+
+// StringProperties encodes the mode of a string argument.
+func StringProperties(mode int32) []byte {
+	w := protocol.NewWriter()
+	w.VarInt(mode)
 
 	return w.Bytes()
 }

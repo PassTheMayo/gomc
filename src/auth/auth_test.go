@@ -55,7 +55,7 @@ func TestKeyPairDecrypt(t *testing.T) {
 
 func TestHasJoined(t *testing.T) {
 	srv := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
-		if r.URL.Query().Get("username") != "Steve" || r.URL.Query().Get("serverId") != "abc" {
+		if q := r.URL.Query(); q.Get("username") != "Steve" || q.Get("serverId") != "abc" || (q.Has("ip") && q.Get("ip") != "127.0.0.1") {
 			w.WriteHeader(http.StatusNoContent)
 			return
 		}
@@ -67,7 +67,7 @@ func TestHasJoined(t *testing.T) {
 	c := NewSessionClient()
 	c.BaseURL = srv.URL
 
-	p, err := c.HasJoined(context.Background(), "Steve", "abc")
+	p, err := c.HasJoined(context.Background(), "Steve", "abc", "")
 
 	if err != nil {
 		t.Fatal(err)
@@ -77,7 +77,17 @@ func TestHasJoined(t *testing.T) {
 		t.Fatalf("unexpected profile %+v", p)
 	}
 
-	if _, err = c.HasJoined(context.Background(), "Alex", "abc"); err != ErrNotAuthenticated {
+	if _, err = c.HasJoined(context.Background(), "Alex", "abc", ""); err != ErrNotAuthenticated {
 		t.Fatalf("expected ErrNotAuthenticated, got %v", err)
+	}
+
+	// With prevent_proxy_connections the address must match the one the
+	// player authenticated from.
+	if _, err = c.HasJoined(context.Background(), "Steve", "abc", "127.0.0.1"); err != nil {
+		t.Fatalf("joining from the same address failed: %v", err)
+	}
+
+	if _, err = c.HasJoined(context.Background(), "Steve", "abc", "10.0.0.1"); err != ErrNotAuthenticated {
+		t.Fatalf("joining from another address gave %v", err)
 	}
 }

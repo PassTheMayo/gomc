@@ -22,7 +22,9 @@ var (
 	LoginServerbound = newTable("login/serverbound", map[int32]Packet{
 		0x00: (*LoginHello)(nil),
 		0x01: (*EncryptionResponse)(nil),
+		0x02: (*CustomQueryAnswer)(nil),
 		0x03: (*LoginAcknowledged)(nil),
+		0x04: (*CookieResponse)(nil),
 	})
 
 	LoginClientbound = newTable("login/clientbound", map[int32]Packet{
@@ -30,10 +32,12 @@ var (
 		0x01: (*EncryptionRequest)(nil),
 		0x02: (*LoginFinished)(nil),
 		0x03: (*LoginCompression)(nil),
+		0x04: (*CustomQuery)(nil),
 	})
 
 	ConfigurationServerbound = newTable("configuration/serverbound", map[int32]Packet{
 		0x00: (*ClientInformation)(nil),
+		0x01: (*CookieResponse)(nil),
 		0x02: (*CustomPayload)(nil),
 		0x03: (*FinishConfiguration)(nil),
 		0x04: (*KeepAlive)(nil),
@@ -49,6 +53,7 @@ var (
 		0x0D: (*UpdateEnabledFeatures)(nil),
 		0x0E: (*UpdateTags)(nil),
 		0x0F: (*SelectKnownPacks)(nil),
+		0x10: (*CustomReportDetails)(nil),
 		0x11: (*ServerLinks)(nil),
 	})
 
@@ -58,13 +63,17 @@ var (
 		0x04: (*ChangeDifficulty)(nil),
 		0x05: (*ChangeGameMode)(nil),
 		0x07: (*ChatCommand)(nil),
+		0x08: (*ChatCommandSigned)(nil),
 		0x09: (*Chat)(nil),
+		0x0A: (*ChatSessionUpdate)(nil),
 		0x0B: (*ChunkBatchReceived)(nil),
 		0x0C: (*ClientCommand)(nil),
 		0x0D: (*ClientTickEnd)(nil),
 		0x0E: (*ClientInformation)(nil),
+		0x10: (*ConfigurationAcknowledged)(nil),
 		0x12: (*ContainerClick)(nil),
 		0x13: (*ContainerClose)(nil),
+		0x15: (*CookieResponse)(nil),
 		0x17: (*DebugSubscriptionRequest)(nil),
 		0x1C: (*KeepAlive)(nil),
 		0x1D: (*LockDifficulty)(nil),
@@ -88,6 +97,7 @@ var (
 	})
 
 	PlayClientbound = newTable("play/clientbound", map[int32]Packet{
+		0x00: (*BundleDelimiter)(nil),
 		0x01: (*AddEntity)(nil),
 		0x02: (*Animate)(nil),
 		0x04: (*BlockChangedAck)(nil),
@@ -140,11 +150,13 @@ var (
 		0x6B: (*SetHeldSlot)(nil),
 		0x73: (*SetTime)(nil),
 		0x77: (*Sound)(nil),
+		0x78: (*StartConfiguration)(nil),
 		0x7B: (*SwingAnimation)(nil),
 		0x7C: (*SystemChat)(nil),
 		0x7F: (*TakeItemEntity)(nil),
 		0x82: (*TickingState)(nil),
 		0x83: (*TickingStep)(nil),
+		0x84: (*Transfer)(nil),
 		0x86: (*UpdateAttributes)(nil),
 	})
 )

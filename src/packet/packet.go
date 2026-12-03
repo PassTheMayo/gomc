@@ -62,6 +62,20 @@ func (t *Table) ID(p Packet) int32 {
 	return id
 }
 
+// Lookup returns the ID of p in this table, if it is part of it.
+func (t *Table) Lookup(p Packet) (int32, bool) {
+	id, ok := t.ids[reflect.TypeOf(p)]
+
+	return id, ok
+}
+
+// Has reports whether p is part of this table.
+func (t *Table) Has(p Packet) bool {
+	_, ok := t.ids[reflect.TypeOf(p)]
+
+	return ok
+}
+
 // Decode decodes the payload of the packet with the given ID.
 func (t *Table) Decode(id int32, payload []byte) (Packet, error) {
 	typ, ok := t.types[id]

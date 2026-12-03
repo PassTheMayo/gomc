@@ -8,6 +8,7 @@ import (
 
 	"main/src/packet"
 	"main/src/text"
+	"main/src/uuid"
 )
 
 // Argument parses one argument of a command and describes it to the client.
@@ -82,8 +83,12 @@ func (gameModeArgument) Parser() (int32, []byte) {
 	return packet.ParserGameMode, nil
 }
 
-// playersArgument is a player's name. Target selectors are not supported yet.
-type playersArgument struct{}
+// playersArgument is the name of an online player. Target selectors are not
+// supported yet. With single, it stands for one player, otherwise for any
+// number.
+type playersArgument struct {
+	single bool
+}
 
 // Players returns an argument node accepting a player's name, readable from the
 // context with Context.String. Clients complete it like vanilla's player
@@ -92,7 +97,29 @@ func Players(name string, children ...*Node) *Node {
 	return Arg(name, playersArgument{}, children...)
 }
 
+// Player returns an argument node like Players for commands that act on a
+// single player.
+func Player(name string, children ...*Node) *Node {
+	return Arg(name, playersArgument{single: true}, children...)
+}
+
 func (playersArgument) Parse(r *Reader) (any, *text.Component) {
+	return parsePlayerName(r)
+}
+
+func (a playersArgument) Parser() (int32, []byte) {
+	flags := packet.EntityPlayersOnly
+
+	if a.single {
+		flags |= packet.EntitySingle
+	}
+
+	return packet.ParserEntity, []byte{flags}
+}
+
+// parsePlayerName reads a player's name for an argument that will accept
+// target selectors once they exist.
+func parsePlayerName(r *Reader) (any, *text.Component) {
 	word := r.ReadWord()
 
 	if strings.HasPrefix(word, "@") {
@@ -102,10 +129,6 @@ func (playersArgument) Parse(r *Reader) (any, *text.Component) {
 	}
 
 	return word, nil
-}
-
-func (playersArgument) Parser() (int32, []byte) {
-	return packet.ParserEntity, []byte{packet.EntityPlayersOnly}
 }
 
 // boolArgument is true or false.
@@ -253,4 +276,106 @@ func javaFloat(v float32) string {
 	}
 
 	return s
+}
+
+// wordArgument is a single word, like an address.
+type wordArgument struct{}
+
+// Word returns an argument node accepting a single word, readable from the
+// context with Context.String.
+func Word(name string, children ...*Node) *Node {
+	return Arg(name, wordArgument{}, children...)
+}
+
+func (wordArgument) Parse(r *Reader) (any, *text.Component) {
+	return r.ReadWord(), nil
+}
+
+func (wordArgument) Parser() (int32, []byte) {
+	return packet.ParserString, packet.StringProperties(packet.StringWord)
+}
+
+// stringArgument is a word or a quoted phrase.
+type stringArgument struct{}
+
+// String returns an argument node accepting a word or a phrase in quotes,
+// like a host name, readable from the context with Context.String.
+func String(name string, children ...*Node) *Node {
+	return Arg(name, stringArgument{}, children...)
+}
+
+func (stringArgument) Parse(r *Reader) (any, *text.Component) {
+	s, msg := r.ReadQuotable()
+
+	if msg != nil {
+		return nil, msg
+	}
+
+	return s, nil
+}
+
+func (stringArgument) Parser() (int32, []byte) {
+	return packet.ParserString, packet.StringProperties(packet.StringQuotable)
+}
+
+// messageArgument is the rest of the command, like the reason for a ban.
+// Target selectors in it are not supported yet.
+type messageArgument struct{}
+
+// Message returns an argument node accepting the rest of the command,
+// readable from the context with Context.String. Clients send commands with
+// message arguments as signed commands.
+func Message(name string) *Node {
+	return Arg(name, messageArgument{})
+}
+
+func (messageArgument) Parse(r *Reader) (any, *text.Component) {
+	return r.ReadRest(), nil
+}
+
+func (messageArgument) Parser() (int32, []byte) {
+	return packet.ParserMessage, nil
+}
+
+// gameProfileArgument is the name of a player, online or not. Target
+// selectors are not supported yet.
+type gameProfileArgument struct{}
+
+// GameProfile returns an argument node accepting a player's name, whether
+// or not the player is online, readable from the context with
+// Context.String.
+func GameProfile(name string, children ...*Node) *Node {
+	return Arg(name, gameProfileArgument{}, children...)
+}
+
+func (gameProfileArgument) Parse(r *Reader) (any, *text.Component) {
+	return parsePlayerName(r)
+}
+
+func (gameProfileArgument) Parser() (int32, []byte) {
+	return packet.ParserGameProfile, nil
+}
+
+// uuidArgument is a UUID.
+type uuidArgument struct{}
+
+// UUID returns an argument node accepting a UUID, readable from the context
+// with Context.UUID.
+func UUID(name string, children ...*Node) *Node {
+	return Arg(name, uuidArgument{}, children...)
+}
+
+func (uuidArgument) Parse(r *Reader) (any, *text.Component) {
+	id, err := uuid.Parse(r.ReadWord())
+
+	if err != nil {
+		msg := text.Translatable("argument.uuid.invalid")
+		return nil, &msg
+	}
+
+	return id, nil
+}
+
+func (uuidArgument) Parser() (int32, []byte) {
+	return packet.ParserUUID, nil
 }

@@ -1,6 +1,9 @@
 package packet
 
 import (
+	"maps"
+	"slices"
+
 	"main/src/protocol"
 	"main/src/text"
 )
@@ -134,4 +137,80 @@ func (p *ServerLinks) Decode(r *protocol.Reader) {
 
 		return l
 	})
+}
+
+// maxCookieSize is the largest cookie payload clients store and send back.
+const maxCookieSize = 5120
+
+// CookieResponse answers a cookie request with the cookie the client holds
+// under Key, or a nil Payload when it holds none.
+type CookieResponse struct {
+	Key     string
+	Payload []byte
+}
+
+func (p *CookieResponse) Encode(w *protocol.Writer) {
+	w.String(p.Key)
+	w.Bool(p.Payload != nil)
+
+	if p.Payload != nil {
+		w.ByteArray(p.Payload)
+	}
+}
+
+func (p *CookieResponse) Decode(r *protocol.Reader) {
+	p.Key = r.String(32767)
+
+	if r.Bool() {
+		p.Payload = r.ByteArray(maxCookieSize)
+	}
+}
+
+// Limits of the details a server adds to client crash reports.
+const (
+	MaxReportDetails     = 32
+	MaxReportDetailKey   = 128
+	MaxReportDetailValue = 4096
+)
+
+// CustomReportDetails adds details to the crash reports of clients that
+// crash while connected, under "Custom Server Details".
+type CustomReportDetails struct {
+	Details map[string]string
+}
+
+func (p *CustomReportDetails) Encode(w *protocol.Writer) {
+	keys := slices.Sorted(maps.Keys(p.Details))
+
+	protocol.WriteList(w, keys, func(k string) {
+		w.String(k)
+		w.String(p.Details[k])
+	})
+}
+
+func (p *CustomReportDetails) Decode(r *protocol.Reader) {
+	n := r.Length(MaxReportDetails)
+	p.Details = make(map[string]string, n)
+
+	for i := 0; i < n && r.Err() == nil; i++ {
+		k := r.String(MaxReportDetailKey)
+		p.Details[k] = r.String(MaxReportDetailValue)
+	}
+}
+
+// Transfer tells the client to connect to another server, which it joins
+// with the transfer intent.
+type Transfer struct {
+	Host string
+	Port int32
+}
+
+func (p *Transfer) Encode(w *protocol.Writer) {
+	w.String(p.Host)
+	w.VarInt(p.Port)
+}
+
+func (p *Transfer) Decode(r *protocol.Reader) {
+	p.Host = r.String(32767)
+	p.Port = r.VarInt()
 }

@@ -79,6 +79,8 @@ func TestRcon(t *testing.T) {
 	a := dial(t, addr)
 	a.login("Alice")
 
+	waitJoined(t, srv, "Alice")
+
 	c := dialRcon(t, srv)
 
 	if id, _ := c.request(7, rconCommand, "list"); id != -1 {

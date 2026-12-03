@@ -2,3 +2,7 @@ config.yml
 .DS_Store
 bin/
 /world/
+/banned-players.json
+/banned-ips.json
+/whitelist.json
+/usercache.json

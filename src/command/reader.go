@@ -1,6 +1,10 @@
 package command
 
-import "strings"
+import (
+	"strings"
+
+	"main/src/text"
+)
 
 // Reader reads a command line word by word. Arguments read as much input as
 // they need from it.
@@ -35,4 +39,53 @@ func (r *Reader) ReadWord() string {
 	r.pos += len(rest) - len(trimmed) + len(word)
 
 	return word
+}
+
+// ReadRest consumes and returns the rest of the line, without the spaces
+// that separate it from what came before.
+func (r *Reader) ReadRest() string {
+	rest := strings.TrimLeft(r.input[r.pos:], " ")
+	r.pos = len(r.input)
+
+	return rest
+}
+
+// ReadQuotable consumes a word, or a phrase in double or single quotes
+// in which a backslash escapes the quote or itself, like brigadier's
+// readString. On failure it returns the message for whoever ran the command.
+func (r *Reader) ReadQuotable() (string, *text.Component) {
+	r.pos += len(r.input[r.pos:]) - len(strings.TrimLeft(r.input[r.pos:], " "))
+
+	if r.pos == len(r.input) || (r.input[r.pos] != '"' && r.input[r.pos] != '\'') {
+		return r.ReadWord(), nil
+	}
+
+	quote := r.input[r.pos]
+	r.pos++
+
+	var out strings.Builder
+
+	for escaped := false; r.pos < len(r.input); r.pos++ {
+		c := r.input[r.pos]
+
+		switch {
+		case escaped && (c == quote || c == '\\'):
+			out.WriteByte(c)
+			escaped = false
+		case escaped:
+			msg := text.Translatable("parsing.quote.escape", text.Text(string(c)))
+			return "", &msg
+		case c == '\\':
+			escaped = true
+		case c == quote:
+			r.pos++
+			return out.String(), nil
+		default:
+			out.WriteByte(c)
+		}
+	}
+
+	msg := text.Translatable("parsing.quote.expected.end")
+
+	return "", &msg
 }
