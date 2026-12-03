@@ -105,3 +105,23 @@ type ClientCommand struct {
 
 func (p *ClientCommand) Encode(w *protocol.Writer) { w.VarInt(p.Action) }
 func (p *ClientCommand) Decode(r *protocol.Reader) { p.Action = r.VarInt() }
+
+// SetExperience tells a player its experience: how full its bar is, from 0
+// to 1, its level and the points it collected.
+type SetExperience struct {
+	Progress float32
+	Level    int32
+	Total    int32
+}
+
+func (p *SetExperience) Encode(w *protocol.Writer) {
+	w.Float(p.Progress)
+	w.VarInt(p.Level)
+	w.VarInt(p.Total)
+}
+
+func (p *SetExperience) Decode(r *protocol.Reader) {
+	p.Progress = r.Float()
+	p.Level = r.VarInt()
+	p.Total = r.VarInt()
+}

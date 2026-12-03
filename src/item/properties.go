@@ -13,8 +13,9 @@ import (
 
 // properties.json holds the default components of every item that isn't a
 // plain stack of 64, from vanilla's item components report: its stack size,
-// how players wear it, the tool rules that decide which blocks drop their
-// loot when it breaks them and how much mining wears it out, what eating or
+// how players wear it, the tool rules that decide how fast it mines blocks
+// and which drop their loot when it breaks them, how much mining wears it
+// out and whether it breaks blocks in creative mode, what eating or
 // drinking it does, the attributes holding or wearing it changes, its
 // durability, how much attacking wears it out and its rarity.
 //
@@ -25,6 +26,11 @@ var propertiesJSON []byte
 // default.
 const defaultMaxStackSize = 64
 
+// defaultMiningSpeed is how fast hands and items that aren't tools mine,
+// and tools mine blocks their rules don't speed up, unless they say
+// otherwise.
+const defaultMiningSpeed = 1
+
 // Defaults of the consumable component's optional fields, and of the
 // teleport_randomly effect's diameter.
 const (
@@ -33,18 +39,24 @@ const (
 	defaultTeleportDiameter = 16
 )
 
-// ToolRule says whether a tool is the correct one for harvesting a set of
-// blocks.
+// ToolRule is how a tool treats a set of blocks: how fast it mines them and
+// whether it is the correct one for harvesting them. A rule may leave either
+// unset, as nil.
 type ToolRule struct {
 	Blocks          map[int32]bool
-	CorrectForDrops bool
+	Speed           *float32
+	CorrectForDrops *bool
 }
 
-// Tool is an item's tool component: the rules that decide which blocks it
-// harvests and how much durability each mined block costs.
+// Tool is an item's tool component: the rules that decide how fast it mines
+// blocks and which it harvests, how fast it mines blocks no rule speeds up,
+// how much durability each mined block costs, and whether it breaks blocks
+// in creative mode, which weapons don't.
 type Tool struct {
-	Rules          []ToolRule
-	DamagePerBlock int32
+	Rules                      []ToolRule
+	DefaultMiningSpeed         float32
+	DamagePerBlock             int32
+	CanDestroyBlocksInCreative bool
 }
 
 // Properties are an item's default components that the server acts on.
@@ -68,20 +80,44 @@ type Properties struct {
 }
 
 // CorrectForDrops reports whether the item harvests a block, by its block
-// registry ID: the first tool rule listing the block decides, and items
-// without one harvest nothing that needs a tool.
+// registry ID: the first tool rule that lists the block and says decides,
+// and items without one harvest nothing that needs a tool.
 func (p Properties) CorrectForDrops(block int32) bool {
 	if p.Tool == nil {
 		return false
 	}
 
 	for _, r := range p.Tool.Rules {
-		if r.Blocks[block] {
-			return r.CorrectForDrops
+		if r.CorrectForDrops != nil && r.Blocks[block] {
+			return *r.CorrectForDrops
 		}
 	}
 
 	return false
+}
+
+// MiningSpeed returns how fast the item mines a block, by its block registry
+// ID, like vanilla's Tool.getMiningSpeed: the first tool rule that lists the
+// block and gives a speed decides. Other blocks, and every block for items
+// that aren't tools, are mined at the default speed.
+func (p Properties) MiningSpeed(block int32) float32 {
+	if p.Tool == nil {
+		return defaultMiningSpeed
+	}
+
+	for _, r := range p.Tool.Rules {
+		if r.Speed != nil && r.Blocks[block] {
+			return *r.Speed
+		}
+	}
+
+	return p.Tool.DefaultMiningSpeed
+}
+
+// CanDestroyBlocksInCreative reports whether a player in creative mode can
+// break blocks with the item, which weapons like swords can't.
+func (p Properties) CanDestroyBlocksInCreative() bool {
+	return p.Tool == nil || p.Tool.CanDestroyBlocksInCreative
 }
 
 var (
@@ -119,10 +155,13 @@ type rawProperties struct {
 	} `json:"equippable"`
 	Tool *struct {
 		Rules []struct {
-			Blocks          string `json:"blocks"`
-			CorrectForDrops bool   `json:"correct_for_drops"`
+			Blocks          string   `json:"blocks"`
+			CorrectForDrops *bool    `json:"correct_for_drops"`
+			Speed           *float32 `json:"speed"`
 		} `json:"rules"`
-		DamagePerBlock *int32 `json:"damage_per_block"`
+		DefaultMiningSpeed         *float32 `json:"default_mining_speed"`
+		DamagePerBlock             *int32   `json:"damage_per_block"`
+		CanDestroyBlocksInCreative *bool    `json:"can_destroy_blocks_in_creative"`
 	} `json:"tool"`
 	Food         *Food          `json:"food"`
 	Consumable   *rawConsumable `json:"consumable"`
@@ -200,14 +239,22 @@ func (r *rawProperties) resolve(p *Properties) error {
 	}
 
 	if t := r.Tool; t != nil {
-		p.Tool = &Tool{DamagePerBlock: 1}
+		p.Tool = &Tool{DefaultMiningSpeed: defaultMiningSpeed, DamagePerBlock: 1, CanDestroyBlocksInCreative: true}
+
+		if t.DefaultMiningSpeed != nil {
+			p.Tool.DefaultMiningSpeed = *t.DefaultMiningSpeed
+		}
 
 		if t.DamagePerBlock != nil {
 			p.Tool.DamagePerBlock = *t.DamagePerBlock
 		}
 
+		if t.CanDestroyBlocksInCreative != nil {
+			p.Tool.CanDestroyBlocksInCreative = *t.CanDestroyBlocksInCreative
+		}
+
 		for _, rule := range t.Rules {
-			p.Tool.Rules = append(p.Tool.Rules, ToolRule{Blocks: blockSet(rule.Blocks), CorrectForDrops: rule.CorrectForDrops})
+			p.Tool.Rules = append(p.Tool.Rules, ToolRule{Blocks: blockSet(rule.Blocks), Speed: rule.Speed, CorrectForDrops: rule.CorrectForDrops})
 		}
 	}
 

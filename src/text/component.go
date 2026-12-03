@@ -47,6 +47,13 @@ func (c Component) Colored(color string) Component {
 	return c
 }
 
+// WithText returns a literal component of s styled like c: it keeps c's
+// color, formatting, events and insertion, but none of its text,
+// translation or children.
+func (c Component) WithText(s string) Component {
+	return Component{Text: s, Color: c.Color, Bold: c.Bold, Italic: c.Italic, Click: c.Click, Hover: c.Hover, Insertion: c.Insertion}
+}
+
 // Append returns a copy of c with children appended to its extra list.
 func (c Component) Append(children ...Component) Component {
 	c.Extra = append(append([]Component(nil), c.Extra...), children...)

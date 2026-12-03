@@ -35,10 +35,10 @@ func Placed(s StateID, w World, pos Pos, old StateID) {
 	b.hooks.placed(b, s, w, pos, old)
 }
 
-// PlacedBy tells state s that a player placed it.
-func PlacedBy(s StateID, w World, pos Pos) {
+// PlacedBy tells state s that a user placed it.
+func PlacedBy(s StateID, w World, pos Pos, u User) {
 	b := ByState(s)
-	b.hooks.placedBy(b, s, w, pos)
+	b.hooks.placedBy(b, s, w, pos, u)
 }
 
 // Tick runs a scheduled tick of state s.

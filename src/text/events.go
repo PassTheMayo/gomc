@@ -158,13 +158,8 @@ func hoverFromNBT(tag nbt.Tag) *HoverEvent {
 
 // stringEntry returns a string entry of a compound, or "".
 func stringEntry(c nbt.Compound, name string) string {
-	for _, e := range c {
-		if e.Name == name {
-			s, _ := e.Value.(nbt.String)
+	v, _ := c.Get(name)
+	s, _ := v.(nbt.String)
 
-			return string(s)
-		}
-	}
-
-	return ""
+	return string(s)
 }

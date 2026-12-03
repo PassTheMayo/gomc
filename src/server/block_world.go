@@ -5,6 +5,7 @@ import (
 	"sync"
 
 	"main/src/block"
+	"main/src/blockentity"
 	"main/src/item"
 	"main/src/packet"
 	"main/src/physics"
@@ -116,6 +117,22 @@ func (w *blockWorld) Fall(pos block.Pos, state block.StateID, options block.Fall
 
 	w.s.spawnFallingBlock(pos, state, options)
 	block.Level{Store: w}.SetBlock(pos, block.FluidState(w.Block(pos)), block.UpdateAll)
+}
+
+// BlockEntity implements block.Store.
+func (w *blockWorld) BlockEntity(pos block.Pos) blockentity.Entity {
+	if !w.InBounds(pos) {
+		return nil
+	}
+
+	w.s.world.LoadBlock(pos.X, pos.Y, pos.Z)
+
+	return w.s.world.BlockEntity(pos.X, pos.Y, pos.Z)
+}
+
+// SetBlockEntity implements block.Store.
+func (w *blockWorld) SetBlockEntity(pos block.Pos, e blockentity.Entity) {
+	w.s.world.SetBlockEntity(pos.X, pos.Y, pos.Z, e)
 }
 
 // Random implements block.Store.

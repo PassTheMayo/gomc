@@ -11,6 +11,7 @@ import (
 	"time"
 
 	"main/src/block"
+	"main/src/nbt"
 )
 
 // Generator produces the terrain of new chunks.
@@ -50,6 +51,10 @@ type World struct {
 	// BlockChanged, when set, is called for every changed block while its
 	// chunk is locked, so updates sent from it are ordered with chunk packets.
 	BlockChanged func(x, y, z int, s block.StateID)
+
+	// BlockEntityChanged, when set, is called the same way for every block
+	// entity whose data clients see changed, with its type and that data.
+	BlockEntityChanged func(x, y, z int, typ string, data nbt.Compound)
 
 	// Clock, when set, returns the game time scheduled ticks are measured
 	// against.

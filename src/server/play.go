@@ -93,6 +93,8 @@ func (s *Server) newPlayer(sess *session) *Player {
 		p.deathLocation = &packet.GlobalPos{Dimension: l.Dimension, X: l.X, Y: l.Y, Z: l.Z}
 	}
 
+	p.experience, p.syncExperience, p.levelUpTime = saved.Experience, true, s.gameTime.Load()
+
 	p.gameMode.Store(s.gameMode)
 	p.inventory.Load(saved.HeldSlot, saved.Inventory)
 

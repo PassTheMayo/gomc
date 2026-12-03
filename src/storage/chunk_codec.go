@@ -9,6 +9,7 @@ import (
 	"math/bits"
 
 	"main/src/block"
+	"main/src/nbt"
 	"main/src/protocol"
 	"main/src/registry"
 	"main/src/world"
@@ -17,17 +18,23 @@ import (
 // Chunks are stored zlib compressed as:
 //
 //	version u8, section count VarInt, then per section the block states and
-//	the biomes, each as a palette of names followed by packed indices, and
-//	since version 2 the scheduled ticks: a count, then for each whether it is
-//	a fluid tick, the name of its block or fluid, its position, the delay it
-//	still has to wait and its priority.
+//	the biomes, each as a palette of names followed by packed indices, since
+//	version 2 the scheduled ticks: a count, then for each whether it is a
+//	fluid tick, the name of its block or fluid, its position, the delay it
+//	still has to wait and its priority, and since version 3 the block
+//	entities: a count, then for each its type, its position and its data as
+//	network NBT.
 //
 // Storing names instead of numeric IDs keeps worlds readable after an update
 // renumbers block states or biomes.
-const chunkFormatVersion = 2
+const chunkFormatVersion = 3
 
-// maxSavedTicks bounds the scheduled ticks read from a stored chunk.
-const maxSavedTicks = 1 << 20
+// maxSavedTicks and maxSavedBlockEntities bound the scheduled ticks and
+// block entities read from a stored chunk.
+const (
+	maxSavedTicks         = 1 << 20
+	maxSavedBlockEntities = 1 << 20
+)
 
 var biomes = registry.MustGet(registry.Biome)
 
@@ -55,6 +62,17 @@ func encodeChunk(c *world.Chunk) ([]byte, error) {
 		w.VarInt(int32(t.Z))
 		w.VarLong(t.Delay)
 		w.Byte(t.Priority)
+	}
+
+	entities := c.SavedBlockEntities()
+	w.VarInt(int32(len(entities)))
+
+	for _, e := range entities {
+		w.String(e.Type)
+		w.VarInt(int32(e.X))
+		w.VarInt(int32(e.Y))
+		w.VarInt(int32(e.Z))
+		w.Raw(nbt.Append(nil, e.Data))
 	}
 
 	var buf bytes.Buffer
@@ -172,17 +190,52 @@ func decodeChunk(data []byte, pos world.ChunkPos, dim world.Dimension) (*world.C
 		}
 	}
 
+	var entities []world.SavedBlockEntity
+
+	if version >= 3 {
+		entities = make([]world.SavedBlockEntity, r.Length(maxSavedBlockEntities))
+
+		for i := range entities {
+			entities[i] = world.SavedBlockEntity{Type: r.String(32767), X: int(r.VarInt()), Y: int(r.VarInt()), Z: int(r.VarInt())}
+			entities[i].Data = readCompound(r)
+		}
+	}
+
 	if err = r.Finish(); err != nil {
 		return nil, err
 	}
 
 	c := world.NewChunk(pos, dim, sections)
 	c.RestoreTicks(ticks)
+	c.RestoreBlockEntities(entities)
 
 	return c, nil
 }
 
-var errBadPaletteIndex = errors.New("storage: palette index out of range")
+// readCompound reads a compound tag in its network form.
+func readCompound(r *protocol.Reader) nbt.Compound {
+	tag, n, err := nbt.Decode(r.Unread())
+
+	if err != nil {
+		r.Fail(err)
+		return nil
+	}
+
+	r.Skip(n)
+
+	c, ok := tag.(nbt.Compound)
+
+	if !ok {
+		r.Fail(errNotCompound)
+	}
+
+	return c
+}
+
+var (
+	errBadPaletteIndex = errors.New("storage: palette index out of range")
+	errNotCompound     = errors.New("storage: block entity data is not a compound")
+)
 
 func decodeValues(r *protocol.Reader, size int, parse func(string) (int32, error)) []int32 {
 	palette := make([]int32, r.Length(size))

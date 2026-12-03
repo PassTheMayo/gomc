@@ -93,6 +93,17 @@ func NewList(items ...Tag) List {
 	return List{ElemType: items[0].Type(), Items: items}
 }
 
+// Get returns the value stored under name.
+func (c Compound) Get(name string) (Tag, bool) {
+	for _, e := range c {
+		if e.Name == name {
+			return e.Value, true
+		}
+	}
+
+	return nil, false
+}
+
 // Set stores value under name, replacing an existing entry with that name.
 func (c *Compound) Set(name string, value Tag) {
 	for i := range *c {

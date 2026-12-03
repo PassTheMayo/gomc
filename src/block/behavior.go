@@ -2,6 +2,7 @@ package block
 
 import (
 	"fmt"
+	"math/rand/v2"
 	"strings"
 )
 
@@ -73,9 +74,9 @@ type hooks struct {
 	// placed runs when state s appears at a position that held old.
 	placed func(b *Block, s StateID, w World, pos Pos, old StateID)
 
-	// placedBy runs after a player placed state s, for blocks that bring
-	// more than themselves.
-	placedBy func(b *Block, s StateID, w World, pos Pos)
+	// placedBy runs after user u placed state s, for blocks that bring more
+	// than themselves or react to who placed them.
+	placedBy func(b *Block, s StateID, w World, pos Pos, u User)
 
 	// tick runs a tick the block scheduled.
 	tick func(b *Block, s StateID, w World, pos Pos)
@@ -103,6 +104,10 @@ type hooks struct {
 
 	// punched runs when a player starts to break state s.
 	punched func(b *Block, s StateID, w World, pos Pos)
+
+	// experience returns the experience state s drops when a player
+	// harvests it, and whether enchantments like silk touch may change it.
+	experience func(b *Block, s StateID, r *rand.Rand) (xp int32, enchantable bool)
 }
 
 var defaultHooks = hooks{
@@ -147,7 +152,7 @@ var defaultHooks = hooks{
 
 	neighborChanged: func(*Block, StateID, World, Pos) {},
 	placed:          func(*Block, StateID, World, Pos, StateID) {},
-	placedBy:        func(*Block, StateID, World, Pos) {},
+	placedBy:        func(*Block, StateID, World, Pos, User) {},
 	tick:            func(*Block, StateID, World, Pos) {},
 
 	use: func(*Block, StateID, World, Pos, User, Hit) Result { return Pass },
@@ -158,6 +163,8 @@ var defaultHooks = hooks{
 	broken:   func(*Block, StateID, World, Pos) {},
 
 	landed: func(*Block, StateID, World, Pos, StateID) {},
+
+	experience: func(*Block, StateID, *rand.Rand) (int32, bool) { return 0, true },
 }
 
 // behaviors holds every block family that differs from the defaults. Family
@@ -206,6 +213,7 @@ var hookFields = []struct {
 	{"landed", func(h *hooks) bool { return h.landed != nil }, func(d, s *hooks) { d.landed = s.landed }},
 	{"shattered", func(h *hooks) bool { return h.shattered != nil }, func(d, s *hooks) { d.shattered = s.shattered }},
 	{"punched", func(h *hooks) bool { return h.punched != nil }, func(d, s *hooks) { d.punched = s.punched }},
+	{"experience", func(h *hooks) bool { return h.experience != nil }, func(d, s *hooks) { d.experience = s.experience }},
 }
 
 // resolveHooks gives every block its hooks, like method resolution: a hook

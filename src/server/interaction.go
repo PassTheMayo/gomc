@@ -1,8 +1,8 @@
 package server
 
 import (
+	"main/src/attribute"
 	"main/src/block"
-	"main/src/food"
 	"main/src/item"
 	"main/src/packet"
 	"main/src/physics"
@@ -38,101 +38,26 @@ func (s snapshot) inReach(pos packet.BlockPos) bool {
 	return dx*dx+dy*dy+dz*dz <= maxReach*maxReach
 }
 
-// registerBuilding handles placing, using and breaking blocks.
+// withinBlockInteractionRange reports whether a player can reach a block,
+// with buffer blocks to spare, like vanilla's isWithinBlockInteractionRange:
+// whether its eyes are within its block interaction range of any part of
+// the block.
+func (p *Player) withinBlockInteractionRange(pos block.Pos, buffer float64) bool {
+	snap := p.snapshot()
+
+	p.mu.Lock()
+	reach := p.attributes.Value(attribute.BlockInteractionRange) + buffer
+	p.mu.Unlock()
+
+	corner := physics.Vec3{X: float64(pos.X), Y: float64(pos.Y), Z: float64(pos.Z)}
+	box := physics.AABB{Min: corner, Max: corner.Add(physics.Vec3{X: 1, Y: 1, Z: 1})}
+
+	return box.DistanceSqr(physics.Vec3{X: snap.X, Y: snap.Y + snap.eyeHeight(), Z: snap.Z}) < reach*reach
+}
+
+// registerBuilding handles placing and using blocks.
 func (s *Server) registerBuilding() {
-	on(&s.router, s.handleDigging)
 	on(&s.router, s.handleUseItemOn)
-}
-
-// handleDigging breaks blocks. Creative players break instantly; survival
-// players report when they finish digging, except for blocks that break on
-// the first hit. Survival players punch the block they start to dig, which
-// some blocks, like dragon eggs, react to.
-func (s *Server) handleDigging(p *Player, pk *packet.PlayerAction) {
-	if !pk.IsDigging() {
-		return
-	}
-
-	defer p.Send(&packet.BlockChangedAck{Sequence: pk.Sequence})
-
-	pos := blockPos(pk.Pos)
-	current, loaded := s.world.Block(pos.X, pos.Y, pos.Z)
-	mode := p.GameMode()
-
-	switch {
-	case !loaded || !p.canEditBlocks() || !p.snapshot().inReach(pk.Pos):
-		return
-	case pk.Action == packet.ActionStopDestroyBlock && mode == packet.GameModeSurvival:
-	case pk.Action == packet.ActionStartDestroyBlock && mode == packet.GameModeCreative:
-	case pk.Action == packet.ActionStartDestroyBlock:
-		s.changeBlocks(func(level block.Level) { block.Punched(level.Block(pos), level, pos) })
-
-		if !breaksInstantly(current) {
-			return
-		}
-	default:
-		return
-	}
-
-	s.destroyBlock(p, pos)
-}
-
-// breaksInstantly reports whether survival players break a block with one
-// hit: one that takes no time to break, like a flower or a torch.
-func breaksInstantly(s block.StateID) bool {
-	return !block.IsAir(s) && block.DestroyTime(s) == 0
-}
-
-// destroyBlock breaks a block a player broke, like vanilla's
-// ServerPlayerGameMode.destroyBlock, leaving the fluid it held behind.
-// Everyone else sees it break; the player's client shows that itself. Outside
-// creative mode it drops its loot when broken with a tool that harvests it,
-// rolled before it is removed so tall plants still see their other half, and
-// wears out the tool, unless the block breaks at once. The blocks around it
-// react to it going, which breaks the other half of doors, beds and tall
-// plants, and whatever it held up.
-func (s *Server) destroyBlock(p *Player, pos block.Pos) {
-	creative := p.GameMode() == packet.GameModeCreative
-	tool := p.heldStack(packet.HandMain)
-
-	var broken block.StateID
-	var destroyed, harvested bool
-
-	s.changeBlocks(func(level block.Level) {
-		broken = level.Block(pos)
-
-		if block.IsAir(broken) {
-			return
-		}
-
-		harvested = !creative && harvests(tool, broken)
-		block.Breaking(broken, block.Level{Store: breakerStore{blockWorld: &s.blocks, p: p}}, pos, creative, !harvested)
-		s.levelEvent(pos, packet.LevelEventDestroyBlock, int32(broken), p)
-
-		if harvested {
-			s.dropBlockLoot(packetPos(pos), broken, tool, true)
-		}
-
-		level.SetBlock(pos, block.FluidState(broken), block.UpdateAll)
-
-		if harvested {
-			block.Broken(broken, level, pos)
-		}
-
-		destroyed = true
-	})
-
-	if !destroyed || creative {
-		return
-	}
-
-	if harvested {
-		p.exhaust(food.ExhaustionMine)
-	}
-
-	if wear := minedWear(tool, broken); wear > 0 {
-		s.wearOutEquipment(p, item.SlotMainHand, wear)
-	}
 }
 
 // handleUseItemOn handles a right click on a block face, like vanilla's
@@ -228,7 +153,7 @@ func (s *Server) placeHeldBlock(p *Player, hand int32, hit block.Hit, snap snaps
 			level.SetBlock(pl.Pos, pl.State, block.UpdateAll)
 		}
 
-		block.PlacedBy(placements[0].State, level, placements[0].Pos)
+		block.PlacedBy(placements[0].State, level, placements[0].Pos, &blockUser{s: s, p: p, hand: hand})
 		placed = true
 	})
 

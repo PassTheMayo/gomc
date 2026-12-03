@@ -87,9 +87,9 @@ Everything a server needs to match vanilla Minecraft: Java Edition, grouped by a
 - [ ] **Entities**: mobs, items, vehicles and other entities in chunks
 - [ ] **Game rules and world settings**: saved with the level
 - [x] **Level data**: seed, game time and generator
-- [x] **Player data**: position, rotation, selected hotbar slot, inventory, health, hunger and death location
+- [x] **Player data**: position, rotation, selected hotbar slot, inventory, health, hunger, experience and death location
   - [x] **Version-proof items**: items saved by name, with components dropped after a protocol change
-- [ ] **Player state**: experience, effects, ender chest, spawn point and game mode
+- [ ] **Player state**: effects, ender chest, spawn point and game mode
 - [x] **Region files**: the server's own format of 32×32 chunk regions
   - [x] **Append-only records**: a crash never corrupts a region
   - [x] **Compaction**: rewrites regions with too many superseded records
@@ -198,6 +198,10 @@ Everything a server needs to match vanilla Minecraft: Java Edition, grouped by a
 - [x] **Changing game modes**: switching game modes in play and updating abilities
 - [x] **Death**: death messages, dropped inventory and the death screen
 - [ ] **Experience**: levels, orbs and experience from blocks, mobs and trading
+  - [x] **From blocks**: ores, sculk and spawners, but not with silk touch
+  - [ ] **From mobs**: killing and breeding mobs
+  - [ ] **From trading**: villager trades
+  - [x] **Levels**: collected experience repairs mending gear, then fills the bar and levels players up; dying drops some of it
 - [x] **Game modes**: survival, creative, adventure or spectator from the configuration
 - [x] **Health**: damage, natural regeneration and the health bar
 - [x] **Hunger**: food level, saturation, exhaustion and starvation
@@ -241,7 +245,7 @@ Everything a server needs to match vanilla Minecraft: Java Edition, grouped by a
 - [x] **Entity movement**: relative moves, rotations, head rotations and periodic position syncs
 - [ ] **Entity physics**: gravity, drag, collisions and fluids
 - [x] **Equipment**: held items and armor visible to other players
-- [ ] **Experience orbs**: spawning, merging and attraction to players
+- [x] **Experience orbs**: spawning, merging and attraction to players
 - [x] **Falling blocks**: sand, gravel, anvils and pointed dripstone
 - [x] **Item entities**: dropped items, merging, despawning and pickup
 - [ ] **Other entities**: area effect clouds, evoker fangs, fireworks, fishing bobbers, eyes of ender, lightning and markers
@@ -356,7 +360,7 @@ Everything a server needs to match vanilla Minecraft: Java Edition, grouped by a
 - [x] **Player collision**: solid blocks can't be placed inside players
 - [x] **Reach check**: blocks out of reach are refused
 - [x] **Replaceable blocks**: grass, fluids and similar blocks are replaced
-- [ ] **Sign editing**: editing text, dyes, glow ink and waxing
+- [x] **Sign editing**: editing text, dyes, glow ink and waxing
 - [x] **Slab merging**: two slabs combining into a double slab
 - [x] **Stacking blocks**: snow layers, candles, sea pickles, turtle eggs and similar blocks
 - [x] **Two-block objects**: both halves of doors, beds and tall plants are placed
@@ -366,18 +370,18 @@ Everything a server needs to match vanilla Minecraft: Java Edition, grouped by a
 
 ## Block Breaking
 
-- [ ] **Break effects for others**: crack animations, particles and sounds
+- [x] **Break effects for others**: crack animations, particles and sounds
   - [x] **Particles and sounds**: others see and hear a block break
-  - [ ] **Crack animations**: the cracks spreading while a player digs
+  - [x] **Crack animations**: the cracks spreading while a player digs
 - [x] **Creative breaking**: instant on the first hit
-- [ ] **Creative weapon rule**: swords, tridents and maces can't break blocks in creative
-- [ ] **Dig speed validation**: digging times checked against tools and effects
-- [ ] **Drops**: loot tables, silk touch, fortune and experience
+- [x] **Creative weapon rule**: swords, tridents and maces can't break blocks in creative
+- [x] **Dig speed validation**: digging times checked against tools and effects
+- [x] **Drops**: loot tables, silk touch, fortune and experience
   - [x] **Block loot tables**: vanilla's tables, with silk touch, shears and fortune
   - [x] **Correct tools**: blocks like stone and ores drop nothing without the right tool
-  - [ ] **Experience**: experience from ores and other blocks
+  - [x] **Experience**: experience from ores and other blocks
 - [x] **Instant-break blocks**: plants and similar blocks break on the first hit in survival
-- [x] **Survival breaking**: when the client finishes digging
+- [x] **Survival breaking**: once the player has dug long enough
 - [x] **Two-block objects**: breaking either half removes both
 - [x] **Unsupported blocks**: torches, plants and other attached blocks breaking with their support
 - [x] **Waterlogged blocks**: leave water behind
@@ -413,7 +417,7 @@ Everything a server needs to match vanilla Minecraft: Java Edition, grouped by a
 
 - [ ] **Banners**: patterns
 - [ ] **Beacons**: pyramids, beams and effects
-- [ ] **Block entity data**: storing and updating block entity NBT
+- [x] **Block entity data**: storing and updating block entity NBT
 - [x] **Block entity types**: sent with chunks so blocks with block entities render
 - [ ] **Brewing stands**: brewing potions with blaze powder
 - [ ] **Campfires**: cooking food and signal smoke
@@ -429,7 +433,7 @@ Everything a server needs to match vanilla Minecraft: Java Edition, grouped by a
 - [ ] **Hoppers, droppers and dispensers**: moving items and dispensing behaviours
 - [ ] **Jukeboxes**: playing discs and comparator output
 - [ ] **Lecterns**: books and page turning
-- [ ] **Signs**: text on both sides
+- [x] **Signs**: text on both sides
 - [ ] **Spawners**: mob spawning settings
 - [ ] **Structure and jigsaw blocks**: saving, loading and generating structures
 - [ ] **Test blocks**: game test blocks

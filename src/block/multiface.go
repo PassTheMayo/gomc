@@ -150,7 +150,7 @@ var _ = register(
 		place: func(b *Block, ctx *PlaceContext) (StateID, bool) {
 			return mossyCarpetUpdated(b, b.DefaultState, ctx.World, ctx.Pos, true), true
 		},
-		placedBy: func(b *Block, _ StateID, w World, pos Pos) {
+		placedBy: func(b *Block, _ StateID, w World, pos Pos, _ User) {
 			if topper := mossyCarpetTopper(b, w, pos); !IsAir(topper) {
 				w.SetBlock(pos.Above(), topper, UpdateAll)
 			}

@@ -3,6 +3,7 @@ package storage
 import (
 	"path/filepath"
 
+	"main/src/experience"
 	"main/src/food"
 	"main/src/protocol"
 	"main/src/uuid"
@@ -15,10 +16,11 @@ import (
 // written by writeItem. Version 3 adds two optional parts, each a bool
 // followed by its fields if set: the vitals, as health f32, food level VarInt,
 // saturation and exhaustion f32 and food tick timer VarInt, and the death
-// location, as dimension name and x, y, z i32.
+// location, as dimension name and x, y, z i32. Version 4 adds the
+// experience: level VarInt, progress f32 and total VarInt.
 const (
 	playerMagic   = "GMCP"
-	playerVersion = 3
+	playerVersion = 4
 
 	// maxInventoryItems bounds the item count read from a player file.
 	maxInventoryItems = 64
@@ -34,6 +36,7 @@ type PlayerData struct {
 	Inventory     []InventoryItem
 	Vitals        *Vitals
 	DeathLocation *Location
+	Experience    experience.Data
 }
 
 // Vitals are a player's health and hunger.
@@ -107,6 +110,10 @@ func (s *Store) LoadPlayer(id uuid.UUID) (PlayerData, bool, error) {
 		}
 	}
 
+	if fileVersion >= 4 {
+		p.Experience = experience.Data{Level: r.VarInt(), Progress: r.Float(), Total: r.VarInt()}
+	}
+
 	if err = r.Finish(); err != nil {
 		return PlayerData{}, false, err
 	}
@@ -144,6 +151,10 @@ func (s *Store) SavePlayer(id uuid.UUID, p PlayerData) error {
 			w.Int(l.Y)
 			w.Int(l.Z)
 		}
+
+		w.VarInt(p.Experience.Level)
+		w.Float(p.Experience.Progress)
+		w.VarInt(p.Experience.Total)
 	})
 }
 

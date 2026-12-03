@@ -10,15 +10,17 @@ A Minecraft: Java Edition server for **Minecraft 26.3**, written from scratch in
 - **Join with your Minecraft account.** Accounts are verified with Mojang like on any official server, and everyone sees each other's skins.
 - **Explore a generated world** with oceans, beaches, hills, mountains, forests, deserts and snowy biomes across 20 biome types. A classic superflat world is also available.
 - **Play with friends.** Chat with each other, see other players walk, turn, sneak, sprint, swing their arms and eat, see what they hold and wear, and find them in the tab list.
-- **Build.** Place and break blocks. Stairs, logs, doors, beds, torches, signs and other blocks face the way you'd expect. Everyone nearby sees your changes, with the particles and sound of each block you break.
+- **Build.** Place and break blocks. Stairs, logs, doors, beds, torches, signs and other blocks face the way you'd expect. Everyone nearby sees your changes, with the particles and sound of each block you break. In survival, a block takes as long to break as in vanilla, depending on your tool, and everyone nearby watches the cracks spread and hears you dig. Like vanilla, swords, tridents and maces don't break blocks in creative.
+- **Write on signs.** Placing a sign opens its editor, and right-clicking either side of a sign lets you change it. Dye the text, make it glow with a glow ink sac (an ink sac undoes that) or wax the sign with honeycomb so nobody can change it.
 - **Watch blocks react.** Torches, flowers, signs, ladders and other blocks only go where something holds them, and drop when it's broken. Fences, walls, panes and redstone dust connect to what's around them, stairs turn corners and chests pair up. Slabs combine, and snow, candles, sea pickles, turtle eggs and petals stack. Sand, gravel, concrete powder and anvils fall, concrete powder hardens in water, and scaffolding only reaches so far.
 - **Use blocks.** Right-click to open doors, trapdoors and gates, flip levers, press buttons, adjust repeaters and comparators, eat cake, put out candles, pick berries and pot plants.
 - **Use the creative inventory.** Your inventory, including enchanted and renamed items, is saved between sessions, along with your selected hotbar slot.
 - **Middle-click to pick blocks**, just like vanilla.
 - **Drop and pick up items.** Broken blocks drop what they would in vanilla, so stone needs a pickaxe and silk touch and fortune work. Dropped items fall, slide, merge and despawn after five minutes. Swap items to your off hand with the swap key.
 - **Survive.** In survival mode, blocks you place are used up, long falls hurt (less onto hay or a bed, not at all into water or onto slime), and the void kills. Sprinting, jumping, swimming and mining make you hungry; you heal while well fed and starve when your food runs out. Hold right-click to eat and drink. When you die, your items scatter and you respawn at the world spawn.
+- **Gain experience.** Coal, diamond, emerald, lapis, redstone and nether ores, sculk, and sculk sensors, shriekers and catalysts drop experience orbs unless you mine them with Silk Touch, and spawners always do. The orbs float to you, fill your experience bar and level you up, and Mending uses them to repair your gear first. When you die, you drop some of your experience and lose the rest.
 - **Fight.** Hit other players with vanilla's attack cooldown, critical hits while falling, sword sweeps and knockback, which sprinting strengthens. Put on armor from your inventory or by right-clicking with it; it softens hits and shows above your hotbar. Weapons, tools and armor wear out and break. Enchantments that change damage, knockback, protection, durability, mining or movement work, like Sharpness, Knockback, Protection, Feather Falling, Unbreaking, Sweeping Edge and Efficiency. Death messages name whoever killed you.
-- **Come back later.** The world, your position, inventory, health and hunger are saved automatically every five minutes and when the server stops.
+- **Come back later.** The world with the text on its signs, your position, inventory, health, hunger and experience are saved automatically every five minutes and when the server stops.
 
 ## What Doesn't Work Yet
 
@@ -30,7 +32,7 @@ This is an early proof of concept, so much of Minecraft is still missing:
 - Beds don't work, so you always respawn at the world spawn.
 - Chat messages aren't signed, so players see each other's messages marked as not secure.
 - Water and lava don't flow, plants don't grow, and redstone carries no power, so levers and buttons only click.
-- Dropped items disappear when the server restarts.
+- Dropped items and experience orbs disappear when the server restarts.
 - No crafting, furnaces or chest storage.
 - Only the overworld exists. There's no Nether or End.
 - No caves, ores or villages in the generated world.

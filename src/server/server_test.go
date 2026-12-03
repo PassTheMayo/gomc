@@ -1111,7 +1111,7 @@ func TestItemDrops(t *testing.T) {
 
 	items := registry.MustGet(registry.Item)
 	itemType := registry.MustGet(registry.EntityType).MustID("minecraft:item")
-	stone, dirt := items.MustID("minecraft:stone"), items.MustID("minecraft:dirt")
+	snow, dirt := items.MustID("minecraft:snow_block"), items.MustID("minecraft:dirt")
 
 	a := dial(t, addr)
 	alice := a.login("Alice").EntityID
@@ -1139,11 +1139,11 @@ func TestItemDrops(t *testing.T) {
 		}
 	}
 
-	// Alice takes stone and dirt from the creative inventory and throws some
+	// Alice takes snow and dirt from the creative inventory and throws some
 	// dirt out of it.
 	a.send(&packet.ChatCommand{Command: "gamemode creative"})
 	waitFor[*packet.GameEvent](a, isGameMode(packet.GameModeCreative))
-	a.send(&packet.SetCreativeModeSlot{Slot: 36, Stack: item.Of(stone, 5)})
+	a.send(&packet.SetCreativeModeSlot{Slot: 36, Stack: item.Of(snow, 5)})
 	a.send(&packet.SetCreativeModeSlot{Slot: 37, Stack: item.Of(dirt, 5)})
 	a.send(&packet.SetCreativeModeSlot{Slot: -1, Stack: item.Of(dirt, 3)})
 
@@ -1154,7 +1154,7 @@ func TestItemDrops(t *testing.T) {
 	a.send(&packet.ChatCommand{Command: "gamemode survival"})
 	waitFor[*packet.GameEvent](a, isGameMode(packet.GameModeSurvival))
 
-	// Looking down, Alice drops a stone at her feet and picks it back up once
+	// Looking down, Alice drops a snow block at her feet and picks it back up once
 	// its pickup delay ends.
 	a.send(&packet.MovePlayerRot{Pitch: 90, MoveFlags: packet.MoveFlags{OnGround: true}})
 	a.send(&packet.SetCarriedItem{Slot: 0})
@@ -1162,16 +1162,16 @@ func TestItemDrops(t *testing.T) {
 
 	id, stack := spawned()
 
-	if !item.Equal(stack, item.Of(stone, 1)) {
+	if !item.Equal(stack, item.Of(snow, 1)) {
 		t.Fatalf("the drop key dropped %+v", stack)
 	}
 
 	if take := waitFor[*packet.TakeItemEntity](a, nil); take.ItemID != id || take.CollectorID != alice || take.Amount != 1 {
-		t.Fatalf("picking up the stone sent %+v", take)
+		t.Fatalf("picking up the snow sent %+v", take)
 	}
 
 	if slot := waitFor[*packet.ContainerSetSlot](a, func(p *packet.ContainerSetSlot) bool { return p.Slot == 36 }); slot.Stack.Count != 5 {
-		t.Fatalf("Alice has %d stone after picking it up", slot.Stack.Count)
+		t.Fatalf("Alice has %d snow after picking it up", slot.Stack.Count)
 	}
 
 	// Throwing from a slot in the inventory window drops one item.
@@ -1181,19 +1181,20 @@ func TestItemDrops(t *testing.T) {
 		t.Fatalf("throwing from the inventory dropped %+v", stack)
 	}
 
-	// Stone broken by hand drops nothing; dirt drops itself.
-	stonePos := a.placeOnGround(0, x+2, z, 1)
+	// Snow broken by hand drops nothing, like stone but faster to dig;
+	// dirt drops itself.
+	snowPos := a.placeOnGround(0, x+2, z, 1)
 	dirtPos := a.placeOnGround(1, x-2, z, 2)
-	waitFor[*packet.BlockUpdate](a, isBlockUpdate(stonePos))
+	waitFor[*packet.BlockUpdate](a, isBlockUpdate(snowPos))
 	waitFor[*packet.BlockUpdate](a, isBlockUpdate(dirtPos))
 
-	for i, pos := range []packet.BlockPos{stonePos, dirtPos} {
+	for i, pos := range []packet.BlockPos{snowPos, dirtPos} {
 		a.send(&packet.PlayerAction{Action: packet.ActionStartDestroyBlock, Pos: pos, Sequence: int32(3 + i)})
 		a.send(&packet.PlayerAction{Action: packet.ActionStopDestroyBlock, Pos: pos, Sequence: int32(3 + i)})
 		waitFor[*packet.BlockUpdate](a, func(p *packet.BlockUpdate) bool { return p.Pos == pos && block.IsAir(block.StateID(p.State)) })
 	}
 
 	if _, stack := spawned(); !item.Equal(stack, item.Of(dirt, 1)) {
-		t.Fatalf("breaking stone and dirt by hand dropped %+v first", stack)
+		t.Fatalf("breaking snow and dirt by hand dropped %+v first", stack)
 	}
 }

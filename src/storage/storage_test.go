@@ -9,6 +9,8 @@ import (
 	"testing"
 
 	"main/src/block"
+	"main/src/blockentity"
+	"main/src/experience"
 	"main/src/food"
 	"main/src/protocol"
 	"main/src/uuid"
@@ -124,6 +126,54 @@ func TestChunkScheduledTicks(t *testing.T) {
 	}
 }
 
+// TestChunkBlockEntities checks that the data of block entities is saved
+// with their chunk, and that data whose block has gone is dropped.
+func TestChunkBlockEntities(t *testing.T) {
+	store, err := Open(t.TempDir())
+
+	if err != nil {
+		t.Fatal(err)
+	}
+
+	defer store.Close()
+
+	pos := world.ChunkPos{X: -2, Z: 5}
+	buf := world.NewChunkBuffer(pos, world.Overworld, biomes.MustID("minecraft:plains"))
+	buf.SetBlock(3, 70, 4, block.MustParse("oak_sign"))
+	buf.SetBlock(5, 70, 4, block.MustParse("birch_wall_hanging_sign"))
+	c := buf.Build()
+
+	sign := blockentity.New("minecraft:sign").(blockentity.Sign)
+	sign.Front = sign.Front.WithLines([4]string{"saved"})
+	hanging := blockentity.New("minecraft:hanging_sign").(blockentity.Sign)
+	hanging.Waxed = true
+
+	c.RestoreBlockEntities([]world.SavedBlockEntity{
+		{X: -29, Y: 70, Z: 84, Type: "minecraft:sign", Data: sign.Save()},
+		{X: -27, Y: 70, Z: 84, Type: "minecraft:hanging_sign", Data: hanging.Save()},
+		{X: -26, Y: 70, Z: 84, Type: "minecraft:sign", Data: sign.Save()},
+	})
+
+	if err = store.SaveChunk(c); err != nil {
+		t.Fatal(err)
+	}
+
+	loaded, err := store.LoadChunk(pos, world.Overworld)
+
+	if err != nil {
+		t.Fatal(err)
+	}
+
+	want := []world.SavedBlockEntity{
+		{X: -29, Y: 70, Z: 84, Type: "minecraft:sign", Data: sign.Save()},
+		{X: -27, Y: 70, Z: 84, Type: "minecraft:hanging_sign", Data: hanging.Save()},
+	}
+
+	if got := loaded.SavedBlockEntities(); !reflect.DeepEqual(got, want) {
+		t.Fatalf("block entities came back as %+v, want %+v", got, want)
+	}
+}
+
 func TestCorruptRecord(t *testing.T) {
 	dir := t.TempDir()
 	store, _ := Open(dir)
@@ -171,6 +221,7 @@ func TestPlayerAndLevelData(t *testing.T) {
 		},
 		Vitals:        &Vitals{Health: 13.5, Food: food.Data{Level: 17, Saturation: 2.5, Exhaustion: 3.75, TickTimer: 42}},
 		DeathLocation: &Location{Dimension: "minecraft:overworld", X: -12, Y: -130, Z: 7},
+		Experience:    experience.Data{Level: 23, Progress: 0.75, Total: 600},
 	}
 
 	if err = store.SavePlayer(id, p); err != nil {

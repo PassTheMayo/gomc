@@ -4,6 +4,7 @@ import (
 	"math/rand/v2"
 
 	"main/src/block"
+	"main/src/enchantment"
 	"main/src/item"
 	"main/src/loot"
 	"main/src/packet"
@@ -34,6 +35,20 @@ func (s *Server) dropBlockLoot(pos packet.BlockPos, state block.StateID, tool it
 	for _, stack := range loot.BlockDrops(ctx) {
 		s.dropFromBlock(pos, stack)
 	}
+}
+
+// dropBlockExperience drops the experience a harvested block gives, like
+// vanilla's tryDropExperience: enchantments like silk touch change it, unless
+// the block's is fixed, as a spawner's is. It runs with the world's blocks
+// locked.
+func (s *Server) dropBlockExperience(pos block.Pos, state block.StateID, tool item.Stack) {
+	xp, enchantable := block.Experience(state, s.blocks.rand)
+
+	if enchantable {
+		xp = enchantment.ModifyBlockExperience(tool, xp, s.blocks.rand)
+	}
+
+	s.awardExperience(center(pos), xp)
 }
 
 // harvests reports whether breaking a block with a tool drops its loot:

@@ -31,6 +31,8 @@ const (
 	componentArmorEffectiveness = "minecraft:armor_effectiveness"
 	componentItemDamage         = "minecraft:item_damage"
 	componentAttributes         = "minecraft:attributes"
+	componentBlockExperience    = "minecraft:block_experience"
+	componentRepairWithXP       = "minecraft:repair_with_xp"
 )
 
 // Enchantment is an entry of the minecraft:enchantment registry: the slots
@@ -141,7 +143,8 @@ func (e *Enchantment) decodeEffects(component string, data json.RawMessage) erro
 	}
 
 	switch component {
-	case componentDamage, componentKnockback, componentDamageProtection, componentArmorEffectiveness, componentItemDamage:
+	case componentDamage, componentKnockback, componentDamageProtection, componentArmorEffectiveness, componentItemDamage,
+		componentBlockExperience, componentRepairWithXP:
 	default:
 		return fmt.Errorf("unsupported effect component")
 	}

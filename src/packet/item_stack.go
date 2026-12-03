@@ -11,13 +11,21 @@ import (
 
 var errItemComponents = errors.New("packet: components of server-sent item stacks cannot be decoded")
 
-// simpleComponents reads the values of the components whose encodings are a
-// single whole number or nothing, so server-sent stacks with them decode,
-// like a tool's damage.
+// simpleComponents reads the values of the components whose encodings are
+// whole numbers or nothing, so server-sent stacks with them decode, like a
+// tool's damage and its enchantments.
 var simpleComponents = func() map[int32]func(r *protocol.Reader) {
 	types := registry.MustGet(registry.DataComponentType)
 	varInt := func(r *protocol.Reader) { r.VarInt() }
-	out := map[int32]func(r *protocol.Reader){types.MustID("minecraft:unbreakable"): func(*protocol.Reader) {}}
+	out := map[int32]func(r *protocol.Reader){
+		types.MustID("minecraft:unbreakable"): func(*protocol.Reader) {},
+		types.MustID("minecraft:enchantments"): func(r *protocol.Reader) {
+			for range r.Length(r.Remaining()) {
+				r.VarInt()
+				r.VarInt()
+			}
+		},
+	}
 
 	for _, name := range []string{"minecraft:damage", "minecraft:max_damage", "minecraft:max_stack_size", "minecraft:rarity", "minecraft:repair_cost"} {
 		out[types.MustID(name)] = varInt

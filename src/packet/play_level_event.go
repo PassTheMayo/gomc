@@ -7,6 +7,12 @@ const (
 	// LevelEventDestroyBlock shows a block breaking, with its particles and
 	// break sound. Its data is the block state.
 	LevelEventDestroyBlock int32 = 2001
+
+	// LevelEventDestroyProgress shows the particles of a block being dug,
+	// and LevelEventDestroyProgressSound its hitting sound too. Their data
+	// is the face being dug.
+	LevelEventDestroyProgress      int32 = 2019
+	LevelEventDestroyProgressSound int32 = 2020
 )
 
 // LevelEvent shows a world event at a block: sounds and particles the client

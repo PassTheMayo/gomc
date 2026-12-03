@@ -5,6 +5,7 @@ import (
 	"sync"
 
 	"main/src/block"
+	"main/src/blockentity"
 	"main/src/packet"
 )
 
@@ -35,6 +36,9 @@ type Chunk struct {
 	scheduled map[tickKey]bool
 	saved     []SavedTick
 	clock     func() int64
+
+	// blockEntities holds the data of the block entities that keep any.
+	blockEntities map[blockEntityKey]blockentity.Entity
 }
 
 // NewChunk assembles a chunk from its sections, ordered bottom to top.
@@ -74,8 +78,9 @@ func (c *Chunk) Block(x, y, z int) block.StateID {
 	return c.sections[y>>4].Block(x, y&15, z)
 }
 
-// setBlock changes a block and, if it changed, calls changed while still
-// holding the lock so that anything it sends is ordered with chunk packets.
+// setBlock changes a block, with its block entity, and, if it changed,
+// calls changed while still holding the lock so that anything it sends is
+// ordered with chunk packets.
 func (c *Chunk) setBlock(x, y, z int, s block.StateID, changed func()) {
 	c.mu.Lock()
 	defer c.mu.Unlock()
@@ -85,11 +90,13 @@ func (c *Chunk) setBlock(x, y, z int, s block.StateID, changed func()) {
 	}
 
 	ly := y - c.dim.MinY
+	old := c.sections[ly>>4].setBlock(x, ly&15, z, s)
 
-	if c.sections[ly>>4].setBlock(x, ly&15, z, s) == s {
+	if old == s {
 		return
 	}
 
+	c.replaceBlockEntity(x, y, z, old, s)
 	c.version++
 	c.packet = nil
 	changed()

@@ -115,6 +115,31 @@ func TestUnbreaking(t *testing.T) {
 	}
 }
 
+// Silk touch keeps blocks from dropping experience, and mending repairs two
+// points of durability for each point of experience, in any slot.
+func TestExperienceEffects(t *testing.T) {
+	r := rand.New(rand.NewPCG(5, 6))
+	plain := enchanted("minecraft:diamond_pickaxe", "minecraft:efficiency", 5)
+	silky := enchanted("minecraft:diamond_pickaxe", "minecraft:silk_touch", 1)
+	mended := enchanted("minecraft:diamond_boots", "minecraft:mending", 1)
+
+	if got := ModifyBlockExperience(plain, 4, r); got != 4 {
+		t.Errorf("efficiency changed 4 experience to %d", got)
+	}
+
+	if got := ModifyBlockExperience(silky, 4, r); got != 0 {
+		t.Errorf("silk touch left %d experience", got)
+	}
+
+	if !RepairsWithExperience(mended, item.SlotFeet) || !RepairsWithExperience(mended, item.SlotMainHand) || RepairsWithExperience(plain, item.SlotMainHand) {
+		t.Error("wrong items repair with experience")
+	}
+
+	if got, none := RepairWithExperience(mended, 3, r), RepairWithExperience(plain, 3, r); got != 6 || none != 3 {
+		t.Errorf("3 experience repairs %d durability with mending and %d without", got, none)
+	}
+}
+
 func TestAttributeModifiers(t *testing.T) {
 	type mod struct {
 		attribute *attribute.Attribute

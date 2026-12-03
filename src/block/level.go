@@ -1,6 +1,11 @@
 package block
 
-import "math/rand/v2"
+import (
+	"math/rand/v2"
+
+	"main/src/blockentity"
+	"main/src/uuid"
+)
 
 // Reader is the blocks around a position, as block behaviour sees them.
 type Reader interface {
@@ -81,6 +86,14 @@ type World interface {
 	// state s.
 	Fall(pos Pos, s StateID, options FallOptions)
 
+	// BlockEntity returns the data of the block entity at a position, or nil
+	// if the block there keeps none.
+	BlockEntity(pos Pos) blockentity.Entity
+
+	// SetBlockEntity replaces the data of the block entity at a position,
+	// and shows players what changed for them.
+	SetBlockEntity(pos Pos, e blockentity.Entity)
+
 	// Random returns the world's random source.
 	Random() *rand.Rand
 }
@@ -98,6 +111,8 @@ type Store interface {
 	Pop(pos Pos, item string, count int32)
 	DropLoot(pos Pos)
 	Fall(pos Pos, s StateID, options FallOptions)
+	BlockEntity(pos Pos) blockentity.Entity
+	SetBlockEntity(pos Pos, e blockentity.Entity)
 	Random() *rand.Rand
 }
 
@@ -194,8 +209,14 @@ func (l Level) destroy(pos Pos, drop bool, depth int) bool {
 	return l.set(pos, FluidState(state), UpdateAll, depth)
 }
 
-// User is whoever uses a block.
+// User is whoever uses or places a block.
 type User interface {
+	// ID returns the user's UUID.
+	ID() uuid.UUID
+
+	// Position returns where the user stands.
+	Position() (x, y, z float64)
+
 	// Facing returns the horizontal direction the user faces.
 	Facing() Direction
 
@@ -219,6 +240,10 @@ type User interface {
 	// Give puts an item into the user's inventory, or drops it at the
 	// user's feet if it doesn't fit.
 	Give(item string)
+
+	// OpenSignEditor shows the user the editor of one side of the sign at a
+	// position.
+	OpenSignEditor(pos Pos, front bool)
 }
 
 // Result is what using a block did, like vanilla's InteractionResult.

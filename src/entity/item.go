@@ -1,7 +1,6 @@
 package entity
 
 import (
-	"math"
 	"math/rand/v2"
 
 	"main/src/block"
@@ -42,8 +41,7 @@ type Item struct {
 	Stack   item.Stack
 	Removed bool
 
-	pos, vel    physics.Vec3
-	onGround    bool
+	body
 	pickupDelay int32
 	age         int32
 	ticks       int32
@@ -53,7 +51,7 @@ type Item struct {
 // NewItem returns a dropped stack at a position, moving at a velocity in
 // blocks per tick, that can't be picked up for pickupDelay ticks.
 func NewItem(id int32, stack item.Stack, pos, vel physics.Vec3, pickupDelay int32) *Item {
-	return &Item{id: id, uuid: uuid.New(), Stack: stack, pos: pos, vel: vel, pickupDelay: pickupDelay}
+	return &Item{id: id, uuid: uuid.New(), Stack: stack, body: body{pos: pos, vel: vel, size: itemSize}, pickupDelay: pickupDelay}
 }
 
 // ID implements Entity.
@@ -74,16 +72,6 @@ func (it *Item) State() State {
 		Impulse:  it.impulse,
 		Metadata: []packet.EntityDataValue{{Index: packet.DataItem, Type: packet.DataTypeItemStack, Item: it.Stack}},
 	}
-}
-
-// Position returns where the item is.
-func (it *Item) Position() physics.Vec3 {
-	return it.pos
-}
-
-// Box returns the item's bounding box.
-func (it *Item) Box() physics.AABB {
-	return physics.Box(it.pos, itemSize, itemSize)
 }
 
 // Pickable reports whether players may pick the item up.
@@ -172,82 +160,6 @@ func (it *Item) floatIn(drag float64) {
 	}
 }
 
-// move moves the item by its velocity, stopping at blocks unless it is stuck
-// inside one.
-func (it *Item) move(w physics.Blocks, stuck bool) {
-	if stuck {
-		it.pos = it.pos.Add(it.vel)
-		return
-	}
-
-	moved := physics.Move(w, it.Box(), it.vel)
-	it.pos = it.pos.Add(moved)
-
-	vertical := !nearlyEqual(moved.Y, it.vel.Y)
-	it.onGround = vertical && it.vel.Y < 0
-
-	if !nearlyEqual(moved.X, it.vel.X) {
-		it.vel.X = 0
-	}
-
-	if !nearlyEqual(moved.Z, it.vel.Z) {
-		it.vel.Z = 0
-	}
-
-	if !vertical {
-		return
-	}
-
-	// Slime blocks bounce falling items back up; other blocks stop them.
-	if on, _ := w.Block(floor(it.pos.X), floor(it.pos.Y-0.2), floor(it.pos.Z)); block.ByState(on).Name == "minecraft:slime_block" {
-		if it.vel.Y < 0 {
-			it.vel.Y *= -0.8
-		}
-
-		return
-	}
-
-	it.vel.Y = 0
-}
-
-// moveTowardsClosestSpace pushes an item stuck inside a block towards the
-// nearest open side, or up.
-func (it *Item) moveTowardsClosestSpace(w physics.Blocks, r *rand.Rand, centerY float64) {
-	bx, by, bz := floor(it.pos.X), floor(centerY), floor(it.pos.Z)
-	frac := physics.Vec3{X: it.pos.X - float64(bx), Y: centerY - float64(by), Z: it.pos.Z - float64(bz)}
-
-	sides := []struct {
-		dx, dy, dz int
-		distance   float64
-	}{
-		{0, 0, -1, frac.Z},
-		{0, 0, 1, 1 - frac.Z},
-		{-1, 0, 0, frac.X},
-		{1, 0, 0, 1 - frac.X},
-		{0, 1, 0, 1 - frac.Y},
-	}
-
-	best, closest := sides[4], math.MaxFloat64
-
-	for _, side := range sides {
-		if !physics.IsFullBlock(w, bx+side.dx, by+side.dy, bz+side.dz) && side.distance < closest {
-			best, closest = side, side.distance
-		}
-	}
-
-	speed := float64(r.Float32()*0.2 + 0.1)
-	it.vel = physics.Vec3{X: it.vel.X * 0.75, Y: it.vel.Y * 0.75, Z: it.vel.Z * 0.75}
-
-	switch {
-	case best.dx != 0:
-		it.vel.X = float64(best.dx) * speed
-	case best.dy != 0:
-		it.vel.Y = float64(best.dy) * speed
-	default:
-		it.vel.Z = float64(best.dz) * speed
-	}
-}
-
 // MergeNearby merges the item with items within half a block of it
 // horizontally. Like vanilla, two stacks only merge when they fit in one,
 // and the larger absorbs the smaller.
@@ -294,25 +206,4 @@ func (it *Item) absorb(origin *Item) {
 	it.pickupDelay = max(it.pickupDelay, origin.pickupDelay)
 	it.age = min(it.age, origin.age)
 	origin.Removed = origin.Stack.IsEmpty()
-}
-
-// blockFriction returns the friction of the block at a position. Unloaded
-// blocks read as air, which has the friction of most blocks.
-func blockFriction(w physics.Blocks, x, y, z float64) float32 {
-	s, _ := w.Block(floor(x), floor(y), floor(z))
-
-	return block.Friction(s)
-}
-
-func blockOf(v physics.Vec3) [3]int {
-	return [3]int{floor(v.X), floor(v.Y), floor(v.Z)}
-}
-
-func floor(v float64) int {
-	return int(math.Floor(v))
-}
-
-// nearlyEqual compares like vanilla's Mth.equal.
-func nearlyEqual(a, b float64) bool {
-	return math.Abs(b-a) < 1e-5
 }

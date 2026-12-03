@@ -4,6 +4,7 @@ import (
 	"main/src/block"
 	"main/src/item"
 	"main/src/packet"
+	"main/src/uuid"
 )
 
 // blockUser is a player clicking a block with one of its hands, as block
@@ -12,6 +13,23 @@ type blockUser struct {
 	s    *Server
 	p    *Player
 	hand int32
+}
+
+// ID implements block.User.
+func (u *blockUser) ID() uuid.UUID {
+	return u.p.Profile.ID
+}
+
+// Position implements block.User.
+func (u *blockUser) Position() (x, y, z float64) {
+	snap := u.p.snapshot()
+
+	return snap.X, snap.Y, snap.Z
+}
+
+// OpenSignEditor implements block.User.
+func (u *blockUser) OpenSignEditor(pos block.Pos, front bool) {
+	u.s.openSignEditor(u.p, pos, front)
 }
 
 // Facing implements block.User.

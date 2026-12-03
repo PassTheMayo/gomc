@@ -4,6 +4,7 @@ import (
 	"main/src/attribute"
 	"main/src/damage"
 	"main/src/entity"
+	"main/src/experience"
 	"main/src/food"
 	"main/src/item"
 	"main/src/packet"
@@ -22,7 +23,8 @@ func (s *Server) registerRespawn() {
 // respawn brings a dead player back to life at the world spawn, healthy and
 // fed, like vanilla's PlayerList.respawn. It keeps its game mode, and others
 // see it reappear there. Its attributes start over, and the client keeps
-// none of their modifiers, so what it wears and holds applies anew.
+// none of their modifiers, so what it wears and holds applies anew. Its
+// experience is gone.
 func (s *Server) respawn(p *Player) {
 	mode := p.GameMode()
 
@@ -45,6 +47,7 @@ func (s *Server) respawn(p *Player) {
 	p.lastHurtBy, p.lastHurtByMemory = 0, 0
 	p.loading, p.awaitingRespawn = clientLoadTicks, false
 	p.sneaking, p.sprinting, p.flying = false, false, mode == packet.GameModeSpectator
+	p.experience, p.syncExperience, p.levelUpTime, p.orbDelay = experience.Data{}, true, s.gameTime.Load(), 0
 	held := p.inventory.Selected()
 	p.mu.Unlock()
 

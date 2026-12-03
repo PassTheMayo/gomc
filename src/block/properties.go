@@ -8,9 +8,10 @@ import (
 
 // properties.json holds what vanilla's Blocks class gives every block: its
 // class, the block properties the server reads and the constructor arguments
-// of doors, buttons, fence gates, flower pots and plants that grow on a tag
-// of blocks. It also holds the superclass of every block class, and the rules
-// and sounds of the block set types and wood types those arguments name.
+// of doors, buttons, fence gates, flower pots, plants that grow on a tag of
+// blocks and ores that drop experience. It also holds the superclass of every
+// block class, and the rules and sounds of the block set types and wood types
+// those arguments name.
 //
 //go:embed properties.json
 var propertiesJSON []byte
@@ -38,18 +39,19 @@ type WoodType struct {
 
 // blockProperties is a block's entry in properties.json.
 type blockProperties struct {
-	Class        string `json:"class"`
-	Replaceable  bool   `json:"replaceable"`
-	ForceSolid   string `json:"force_solid"`
-	DynamicShape bool   `json:"dynamic_shape"`
-	NoOcclusion  bool   `json:"no_occlusion"`
-	Liquid       bool   `json:"liquid"`
-	Conductor    string `json:"conductor"`
-	SetType      string `json:"set_type"`
-	WoodType     string `json:"wood_type"`
-	TicksPressed int    `json:"ticks_pressed"`
-	SupportTag   string `json:"support_tag"`
-	Content      string `json:"content"`
+	Class        string  `json:"class"`
+	Replaceable  bool    `json:"replaceable"`
+	ForceSolid   string  `json:"force_solid"`
+	DynamicShape bool    `json:"dynamic_shape"`
+	NoOcclusion  bool    `json:"no_occlusion"`
+	Liquid       bool    `json:"liquid"`
+	Conductor    string  `json:"conductor"`
+	SetType      string  `json:"set_type"`
+	WoodType     string  `json:"wood_type"`
+	TicksPressed int     `json:"ticks_pressed"`
+	SupportTag   string  `json:"support_tag"`
+	Content      string  `json:"content"`
+	Experience   []int32 `json:"experience"`
 }
 
 // classParents maps every block class but the base class to its superclass.
@@ -88,6 +90,10 @@ func initProperties() {
 		b.liquid = p.Liquid
 		b.conductor = p.Conductor
 		b.TicksPressed = p.TicksPressed
+
+		if len(p.Experience) == 2 {
+			b.experience = [2]int32(p.Experience)
+		}
 
 		if p.SupportTag != "" {
 			b.supportTag = newTag(p.SupportTag)

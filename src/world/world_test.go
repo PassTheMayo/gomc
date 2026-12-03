@@ -1,6 +1,7 @@
 package world
 
 import (
+	"bytes"
 	"io"
 	"log/slog"
 	"math/rand/v2"
@@ -9,8 +10,11 @@ import (
 	"testing"
 
 	"main/src/block"
+	"main/src/blockentity"
+	"main/src/nbt"
 	"main/src/packet"
 	"main/src/protocol"
+	"main/src/uuid"
 )
 
 func TestContainerRoundTrip(t *testing.T) {
@@ -357,5 +361,72 @@ func TestScheduledTicks(t *testing.T) {
 
 	if due = w.DueTicks(); len(due) != 1 || due[0].Type != "minecraft:water" {
 		t.Fatalf("stored tick after its delay: %+v", due)
+	}
+}
+
+// TestBlockEntities checks that a block entity lasts as long as its block,
+// whatever state the block takes, and that what clients see of it is sent
+// with its chunk and announced when it changes.
+func TestBlockEntities(t *testing.T) {
+	store := &memoryStorage{saved: make(map[ChunkPos]*Chunk)}
+	w := New(Overworld, stoneGenerator{}, store, slog.New(slog.NewTextHandler(io.Discard, nil)))
+
+	var announced []nbt.Compound
+	w.BlockEntityChanged = func(_, _, _ int, typ string, data nbt.Compound) {
+		if typ == "minecraft:sign" {
+			announced = append(announced, data)
+		}
+	}
+
+	pos := ChunkPos{}
+	c := w.Acquire(pos)
+	defer w.Release(pos)
+
+	if w.BlockEntity(2, 5, 3) != nil || w.SetBlockEntity(2, 5, 3, blockentity.New("minecraft:sign")) {
+		t.Fatal("stone has a block entity")
+	}
+
+	w.SetBlock(2, 5, 3, block.MustParse("oak_sign[rotation=0]"))
+	sign := w.BlockEntity(2, 5, 3).(blockentity.Sign)
+	sign.Front = sign.Front.WithLines([4]string{"kept"})
+	version := c.Version()
+
+	if !w.SetBlockEntity(2, 5, 3, sign) || len(announced) != 1 || c.Version() == version {
+		t.Fatalf("a sign change was announced %d times, version %d after %d", len(announced), c.Version(), version)
+	}
+
+	// A change only the server knows of, like who edits the sign, is
+	// neither announced nor saved.
+	sign.Editor = uuid.OfflinePlayer("Alice")
+	version = c.Version()
+
+	if w.SetBlockEntity(2, 5, 3, sign); len(announced) != 1 || c.Version() != version {
+		t.Fatal("a change clients don't see was announced or saved")
+	}
+
+	var chunk *packet.LevelChunkWithLight
+	c.SendPacket(func(p *packet.LevelChunkWithLight) { chunk = p })
+
+	if len(chunk.BlockEntities) != 1 || !bytes.Equal(chunk.BlockEntities[0].Data, nbt.Append(nil, announced[0])) {
+		t.Fatalf("chunk packet has block entities %+v", chunk.BlockEntities)
+	}
+
+	// Turning keeps the text, becoming another block loses it.
+	w.SetBlock(2, 5, 3, block.MustParse("oak_sign[rotation=4]"))
+
+	if got := w.BlockEntity(2, 5, 3).(blockentity.Sign); got.Front.Lines[0].Text != "kept" {
+		t.Fatalf("a turned sign reads %+v", got.Front)
+	}
+
+	w.SetBlock(2, 5, 3, block.MustParse("birch_sign"))
+
+	if got := w.BlockEntity(2, 5, 3).(blockentity.Sign); got.Front.HasMessage() {
+		t.Fatalf("a new sign reads %+v", got.Front)
+	}
+
+	w.SetBlock(2, 5, 3, block.MustParse("stone"))
+
+	if len(c.SavedBlockEntities()) != 0 {
+		t.Fatalf("a broken sign left block entities %+v", c.SavedBlockEntities())
 	}
 }

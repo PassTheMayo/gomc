@@ -1,6 +1,7 @@
 package item
 
 import (
+	"math"
 	"reflect"
 	"testing"
 
@@ -124,6 +125,39 @@ func TestProperties(t *testing.T) {
 	for _, c := range cases {
 		if got := PropertiesOf(id(c.tool)).CorrectForDrops(c.block); got != c.want {
 			t.Errorf("%s harvesting block %d = %v, want %v", c.tool, c.block, got, c.want)
+		}
+	}
+
+	// Swords cut cobwebs fast and bamboo at once, but harvest neither by a
+	// rule that only sets a speed; and they can't break blocks in creative.
+	bamboo, dirt := blocks.MustID("minecraft:bamboo"), blocks.MustID("minecraft:dirt")
+
+	speeds := []struct {
+		tool  string
+		block int32
+		want  float32
+	}{
+		{"minecraft:diamond_pickaxe", stone, 8},
+		{"minecraft:diamond_pickaxe", dirt, 1},
+		{"minecraft:golden_shovel", dirt, 12},
+		{"minecraft:iron_sword", cobweb, 15},
+		{"minecraft:iron_sword", bamboo, math.MaxFloat32},
+		{"minecraft:stick", stone, 1},
+	}
+
+	for _, c := range speeds {
+		if got := PropertiesOf(id(c.tool)).MiningSpeed(c.block); got != c.want {
+			t.Errorf("%s mines block %d at %v, want %v", c.tool, c.block, got, c.want)
+		}
+	}
+
+	if PropertiesOf(id("minecraft:iron_sword")).CorrectForDrops(bamboo) {
+		t.Error("a speed rule made a sword harvest bamboo")
+	}
+
+	for name, want := range map[string]bool{"minecraft:iron_sword": false, "minecraft:mace": false, "minecraft:iron_pickaxe": true, "minecraft:stick": true} {
+		if got := PropertiesOf(id(name)).CanDestroyBlocksInCreative(); got != want {
+			t.Errorf("%s breaks blocks in creative: %v, want %v", name, got, want)
 		}
 	}
 }

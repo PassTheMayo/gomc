@@ -12,13 +12,14 @@ func (p *BlockPos) decode(r *protocol.Reader) { p.X, p.Y, p.Z = r.Position() }
 
 // Player actions sent in PlayerAction.Action.
 const (
-	ActionStartDestroyBlock int32 = 0
-	ActionAbortDestroyBlock int32 = 2
-	ActionStopDestroyBlock  int32 = 3
-	ActionDropAllItems      int32 = 4
-	ActionDropItem          int32 = 5
-	ActionReleaseUseItem    int32 = 6
-	ActionSwapWithOffHand   int32 = 7
+	ActionStartDestroyBlock      int32 = 0
+	ActionChangeDestroyDirection int32 = 1
+	ActionAbortDestroyBlock      int32 = 2
+	ActionStopDestroyBlock       int32 = 3
+	ActionDropAllItems           int32 = 4
+	ActionDropItem               int32 = 5
+	ActionReleaseUseItem         int32 = 6
+	ActionSwapWithOffHand        int32 = 7
 )
 
 // PlayerAction reports digging and a few other actions. Sequence numbers the
@@ -114,3 +115,24 @@ type BlockChangedAck struct {
 
 func (p *BlockChangedAck) Encode(w *protocol.Writer) { w.VarInt(p.Sequence) }
 func (p *BlockChangedAck) Decode(r *protocol.Reader) { p.Sequence = r.VarInt() }
+
+// BlockDestruction shows the cracks of a block another player digs: stage 0
+// to 9, or any other to stop showing them. EntityID is the digging player,
+// whose earlier cracks the new ones replace.
+type BlockDestruction struct {
+	EntityID int32
+	Pos      BlockPos
+	Stage    int8
+}
+
+func (p *BlockDestruction) Encode(w *protocol.Writer) {
+	w.VarInt(p.EntityID)
+	p.Pos.encode(w)
+	w.Byte(p.Stage)
+}
+
+func (p *BlockDestruction) Decode(r *protocol.Reader) {
+	p.EntityID = r.VarInt()
+	p.Pos.decode(r)
+	p.Stage = r.Byte()
+}

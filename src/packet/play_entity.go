@@ -216,6 +216,7 @@ func (p *RemoveEntities) Decode(r *protocol.Reader) {
 // Entity data serializer IDs.
 const (
 	DataTypeByte      int32 = 0
+	DataTypeInt       int32 = 1
 	DataTypeFloat     int32 = 3
 	DataTypeItemStack int32 = 7
 	DataTypeBlockPos  int32 = 10
@@ -224,11 +225,13 @@ const (
 
 // Entity data indices. Living entities, like players, keep their flags and
 // health at DataLivingFlags and DataHealth; falling blocks keep where they
-// started at DataFallingBlockStart.
+// started at DataFallingBlockStart, and experience orbs their worth at
+// DataExperienceValue.
 const (
 	DataSharedFlags             uint8 = 0
 	DataPose                    uint8 = 6
 	DataItem                    uint8 = 8
+	DataExperienceValue         uint8 = 8
 	DataFallingBlockStart       uint8 = 8
 	DataLivingFlags             uint8 = 8
 	DataHealth                  uint8 = 9
@@ -254,13 +257,15 @@ const (
 	PoseCrouching int32 = 5
 )
 
-// EntityDataValue is one synchronized entity data entry. The byte, float,
-// pose, item stack and block position serializers are supported, which is
-// what players, dropped items and falling blocks use.
+// EntityDataValue is one synchronized entity data entry. The byte, int,
+// float, pose, item stack and block position serializers are supported,
+// which is what players, dropped items, experience orbs and falling blocks
+// use.
 type EntityDataValue struct {
 	Index uint8
 	Type  int32
 	Byte  int8
+	Int   int32
 	Float float32
 	Pose  int32
 	Item  item.Stack
@@ -269,7 +274,7 @@ type EntityDataValue struct {
 
 // Equal reports whether two entries hold the same value.
 func (v EntityDataValue) Equal(o EntityDataValue) bool {
-	if v.Index != o.Index || v.Type != o.Type || v.Byte != o.Byte || v.Float != o.Float || v.Pose != o.Pose || v.Pos != o.Pos {
+	if v.Index != o.Index || v.Type != o.Type || v.Byte != o.Byte || v.Int != o.Int || v.Float != o.Float || v.Pose != o.Pose || v.Pos != o.Pos {
 		return false
 	}
 
@@ -292,6 +297,8 @@ func (p *SetEntityData) Encode(w *protocol.Writer) {
 		switch v.Type {
 		case DataTypeByte:
 			w.Byte(v.Byte)
+		case DataTypeInt:
+			w.VarInt(v.Int)
 		case DataTypeFloat:
 			w.Float(v.Float)
 		case DataTypePose:
@@ -321,6 +328,8 @@ func (p *SetEntityData) Decode(r *protocol.Reader) {
 		switch v.Type {
 		case DataTypeByte:
 			v.Byte = r.Byte()
+		case DataTypeInt:
+			v.Int = r.VarInt()
 		case DataTypeFloat:
 			v.Float = r.Float()
 		case DataTypePose:

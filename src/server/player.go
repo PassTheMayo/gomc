@@ -6,8 +6,10 @@ import (
 	"time"
 
 	"main/src/attribute"
+	"main/src/block"
 	"main/src/damage"
 	"main/src/entity"
+	"main/src/experience"
 	"main/src/food"
 	"main/src/inventory"
 	"main/src/item"
@@ -51,6 +53,23 @@ type Player struct {
 	swing            entity.Swing
 	using            itemUse
 	cooldowns        map[string]int64
+
+	// editingSign is the sign whose editor the player was last shown, while
+	// it may still write on it.
+	editingSign *block.Pos
+
+	// Experience: the player's points and levels, whether its client must
+	// be told them, when it last heard the level up sound, and how many ticks
+	// until it can collect the next experience orb.
+	experience     experience.Data
+	syncExperience bool
+	levelUpTime    int64
+	orbDelay       int32
+
+	// digMu guards dig, which the player's session and the game loop both
+	// change. It is taken before any other lock.
+	digMu sync.Mutex
+	dig   digging
 
 	// Survival state: health and hunger with what the client was last told
 	// about them, how far the player has fallen and the climbable block it
@@ -128,7 +147,8 @@ func (p *Player) savedData() storage.PlayerData {
 	data := storage.PlayerData{
 		X: p.x, Y: p.y, Z: p.z, Yaw: p.yaw, Pitch: p.pitch,
 		HeldSlot: p.inventory.Selected(), Inventory: p.inventory.Save(),
-		Vitals: &storage.Vitals{Health: p.health.Current, Food: p.food},
+		Vitals:     &storage.Vitals{Health: p.health.Current, Food: p.food},
+		Experience: p.experience,
 	}
 
 	if l := p.deathLocation; l != nil {

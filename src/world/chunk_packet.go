@@ -2,6 +2,7 @@ package world
 
 import (
 	"main/src/block"
+	"main/src/nbt"
 	"main/src/packet"
 	"main/src/protocol"
 	"main/src/registry"
@@ -41,15 +42,16 @@ func (c *Chunk) buildPacket() *packet.LevelChunkWithLight {
 		Z:             c.Pos.Z,
 		Heightmaps:    heightmaps,
 		Data:          w.Bytes(),
-		BlockEntities: c.blockEntities(),
+		BlockEntities: c.packetBlockEntities(),
 		Light:         light,
 	}
 }
 
-// blockEntities lists the block entities the chunk's blocks need, such as
-// chests and signs. They carry no data: the client creates them with their
-// default contents, which is all the server knows about them.
-func (c *Chunk) blockEntities() []packet.BlockEntity {
+// packetBlockEntities lists the block entities the chunk's blocks need, such as
+// chests and signs, with the data clients see of those that keep any, like
+// the text of signs. The client creates the others with their default
+// contents.
+func (c *Chunk) packetBlockEntities() []packet.BlockEntity {
 	var out []packet.BlockEntity
 
 	for si, sec := range c.sections {
@@ -58,13 +60,23 @@ func (c *Chunk) blockEntities() []packet.BlockEntity {
 		}
 
 		for i, v := range sec.BlockValues() {
-			if typ, ok := block.EntityType(block.StateID(v)); ok {
-				out = append(out, packet.BlockEntity{
-					PackedXZ: uint8(i&15)<<4 | uint8(i>>4&15),
-					Y:        int16(c.dim.MinY + si*16 + i>>8),
-					Type:     blockEntityTypes.MustID(typ),
-				})
+			typ, ok := block.EntityType(block.StateID(v))
+
+			if !ok {
+				continue
 			}
+
+			be := packet.BlockEntity{
+				PackedXZ: uint8(i&15)<<4 | uint8(i>>4&15),
+				Y:        int16(c.dim.MinY + si*16 + i>>8),
+				Type:     blockEntityTypes.MustID(typ),
+			}
+
+			if e, ok := c.blockEntities[blockEntityKey{x: i & 15, y: int(be.Y), z: i >> 4 & 15}]; ok {
+				be.Data = nbt.Append(nil, e.UpdateTag())
+			}
+
+			out = append(out, be)
 		}
 	}
 

@@ -62,15 +62,46 @@ func DamageProtection(equipment func(item.EquipmentSlot) item.Stack, slots []ite
 // it would, after its enchantments, like unbreaking, as vanilla's
 // EnchantmentHelper.processDurabilityChange.
 func ProcessDurabilityChange(stack item.Stack, amount int32, r *rand.Rand) int32 {
-	value := float32(amount)
+	return int32(applyToItem(componentItemDamage, stack, float32(amount), r))
+}
 
+// ModifyBlockExperience returns the experience a block broken with a tool
+// drops, after the tool's enchantments, like silk touch, as vanilla's
+// EnchantmentHelper.processBlockExperience.
+func ModifyBlockExperience(tool item.Stack, xp int32, r *rand.Rand) int32 {
+	return int32(applyToItem(componentBlockExperience, tool, float32(xp), r))
+}
+
+// RepairsWithExperience reports whether a stack in a slot has an
+// enchantment that repairs it with experience, like mending.
+func RepairsWithExperience(stack item.Stack, slot item.EquipmentSlot) bool {
 	for _, e := range stack.Enchantments() {
-		if ench, ok := ByID(e.ID); ok {
-			value = ench.apply(componentItemDamage, &loot.Context{Tool: stack, EnchantmentLevel: e.Level, Rand: r}, value)
+		if ench, ok := ByID(e.ID); ok && ench.matchingSlot(slot) && len(ench.values[componentRepairWithXP]) > 0 {
+			return true
 		}
 	}
 
-	return int32(value)
+	return false
+}
+
+// RepairWithExperience returns how much durability of a stack experience
+// points repair, after its enchantments, like mending, as vanilla's
+// EnchantmentHelper.modifyDurabilityToRepairFromXp.
+func RepairWithExperience(stack item.Stack, xp int32, r *rand.Rand) int32 {
+	return max(0, int32(applyToItem(componentRepairWithXP, stack, float32(xp), r)))
+}
+
+// applyToItem applies the effects of one component of every enchantment on
+// a stack to a value, with the stack as the tool they test, like vanilla's
+// modifyItemFilteredCount.
+func applyToItem(component string, stack item.Stack, value float32, r *rand.Rand) float32 {
+	for _, e := range stack.Enchantments() {
+		if ench, ok := ByID(e.ID); ok {
+			value = ench.apply(component, &loot.Context{Tool: stack, EnchantmentLevel: e.Level, Rand: r}, value)
+		}
+	}
+
+	return value
 }
 
 // ForEachModifier calls fn with the attribute modifiers the enchantments of

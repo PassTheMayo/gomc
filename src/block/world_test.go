@@ -3,29 +3,34 @@ package block
 import (
 	"math/rand/v2"
 	"testing"
+
+	"main/src/blockentity"
+	"main/src/uuid"
 )
 
 // testWorld is a small world for testing block behaviour: every position
 // holds air until set, and effects are recorded instead of shown.
 type testWorld struct {
-	blocks map[Pos]StateID
-	ticks  map[Pos]*Block
-	delays map[Pos]int
-	events []int32
-	sounds []string
-	drops  []Pos
-	popped map[string]int32
-	fallen []Pos
-	rand   *rand.Rand
+	blocks   map[Pos]StateID
+	entities map[Pos]blockentity.Entity
+	ticks    map[Pos]*Block
+	delays   map[Pos]int
+	events   []int32
+	sounds   []string
+	drops    []Pos
+	popped   map[string]int32
+	fallen   []Pos
+	rand     *rand.Rand
 }
 
 func newTestWorld() *testWorld {
 	return &testWorld{
-		blocks: make(map[Pos]StateID),
-		ticks:  make(map[Pos]*Block),
-		delays: make(map[Pos]int),
-		popped: make(map[string]int32),
-		rand:   rand.New(rand.NewPCG(1, 2)),
+		blocks:   make(map[Pos]StateID),
+		entities: make(map[Pos]blockentity.Entity),
+		ticks:    make(map[Pos]*Block),
+		delays:   make(map[Pos]int),
+		popped:   make(map[string]int32),
+		rand:     rand.New(rand.NewPCG(1, 2)),
 	}
 }
 
@@ -41,10 +46,38 @@ func (w *testWorld) InBounds(pos Pos) bool {
 	return pos.Y >= -64 && pos.Y < 320
 }
 
+// Set changes a block, and like the real world drops its block entity when
+// the block itself changes.
 func (w *testWorld) Set(pos Pos, s StateID) bool {
+	if ByState(w.Block(pos)) != ByState(s) {
+		delete(w.entities, pos)
+	}
+
 	w.blocks[pos] = s
 
 	return true
+}
+
+// BlockEntity returns the block entity at a position, made when first asked
+// for like in the real world.
+func (w *testWorld) BlockEntity(pos Pos) blockentity.Entity {
+	typ, ok := EntityType(w.Block(pos))
+
+	if !ok {
+		return nil
+	}
+
+	if _, ok := w.entities[pos]; !ok {
+		w.entities[pos] = blockentity.New(typ)
+	}
+
+	return w.entities[pos]
+}
+
+func (w *testWorld) SetBlockEntity(pos Pos, e blockentity.Entity) {
+	if w.BlockEntity(pos) != nil {
+		w.entities[pos] = e
+	}
 }
 
 func (w *testWorld) ScheduleTick(pos Pos, b *Block, delay int) {
@@ -112,16 +145,30 @@ func (w *testWorld) runTicks() {
 	}
 }
 
-// testUser is a player that clicks blocks.
+// testUser is a player that clicks blocks, standing at x, z.
 type testUser struct {
+	id       uuid.UUID
+	x, z     float64
 	held     string
 	facing   Direction
 	hungry   bool
 	eaten    int32
 	given    []string
 	consumed int
+	editors  []signEditor
 }
 
+// signEditor is a sign editor a user was shown.
+type signEditor struct {
+	pos   Pos
+	front bool
+}
+
+func (u *testUser) ID() uuid.UUID               { return u.id }
+func (u *testUser) Position() (x, y, z float64) { return u.x, 0, u.z }
+func (u *testUser) OpenSignEditor(pos Pos, front bool) {
+	u.editors = append(u.editors, signEditor{pos, front})
+}
 func (u *testUser) Facing() Direction      { return u.facing }
 func (u *testUser) HeldItem() string       { return u.held }
 func (u *testUser) ConsumeHeld()           { u.consumed++ }
@@ -131,13 +178,15 @@ func (u *testUser) Eat(n int32, _ float32) { u.eaten += n }
 func (u *testUser) Give(item string)       { u.given = append(u.given, item) }
 
 // click describes a click on a face of the block at a position, at a height
-// within the block, by a player looking with yaw and pitch.
+// within the block, by a player looking with yaw and pitch. user is who
+// clicks, if it matters.
 type click struct {
 	x, y, z    int
 	face       Direction
 	height     float64
 	yaw, pitch float32
 	sneaking   bool
+	user       *testUser
 }
 
 // place clicks with a block item and applies what it places, with updates.
@@ -166,7 +215,11 @@ func (w *testWorld) place(t *testing.T, item string, c click) bool {
 		w.level().SetBlock(p.Pos, p.State, UpdateAll)
 	}
 
-	PlacedBy(placements[0].State, w.level(), placements[0].Pos)
+	if c.user == nil {
+		c.user = &testUser{}
+	}
+
+	PlacedBy(placements[0].State, w.level(), placements[0].Pos, c.user)
 
 	return true
 }

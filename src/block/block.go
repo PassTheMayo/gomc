@@ -58,6 +58,9 @@ type Block struct {
 	supportTag *Tag
 	content    *Block
 
+	// experience is the range of experience an ore drops.
+	experience [2]int32
+
 	hooks hooks
 }
 

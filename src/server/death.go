@@ -4,19 +4,29 @@ import (
 	"math"
 
 	"main/src/packet"
+	"main/src/physics"
 	"main/src/text"
 )
 
 // die kills a player whose health ran out, like vanilla's ServerPlayer.die:
 // the death message shows on its death screen and in everyone's chat, it
-// drops everything it carried unless it is a spectator, and others see it
-// fall over. The player stays dead until it respawns.
+// drops everything it carried and some of its experience unless it is a
+// spectator, and others see it fall over. The player stays dead until it
+// respawns.
 func (s *Server) die(p *Player, message text.Component) {
 	p.Send(&packet.PlayerCombatKill{PlayerID: p.EntityID, Message: message})
 	s.broadcast(&packet.SystemChat{Content: message})
 
 	if p.GameMode() != packet.GameModeSpectator {
 		s.dropInventory(p)
+
+		snap := p.snapshot()
+
+		p.mu.Lock()
+		reward := p.experience.DeathReward()
+		p.mu.Unlock()
+
+		s.awardExperience(physics.Vec3{X: snap.X, Y: snap.Y, Z: snap.Z}, reward)
 	}
 
 	death := &packet.EntityEvent{EntityID: p.EntityID, Event: packet.EntityEventDeath}

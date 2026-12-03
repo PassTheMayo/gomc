@@ -59,6 +59,7 @@ type Server struct {
 	entitySources []func() []entity.Entity
 	blocks        blockWorld
 	items         itemEntities
+	orbs          experienceOrbs
 	falling       fallingBlocks
 	itemUses      []*itemUseBehavior
 	commands      command.Dispatcher
@@ -159,6 +160,7 @@ func New(conf *config.Config, log *slog.Logger) (*Server, error) {
 
 	s.gameTime.Store(level.GameTime)
 	s.world.BlockChanged = s.broadcastBlockChange
+	s.world.BlockEntityChanged = s.broadcastBlockEntityChange
 	s.world.Clock = s.gameTime.Load
 	s.blocks.s, s.blocks.rand = s, newRand()
 	s.spawn = s.findSpawn()
@@ -197,6 +199,8 @@ func (s *Server) registerFeatures() {
 		s.registerGameTime,
 		s.registerBlockTicks,
 		s.registerItemEntities,
+		s.registerExperienceOrbs,
+		s.registerExperience,
 		s.registerFallingBlocks,
 		s.registerEquipment,
 		s.registerAttributes,
@@ -207,7 +211,9 @@ func (s *Server) registerFeatures() {
 		s.registerServerData,
 		s.registerClientInformation,
 		s.registerChunkStreaming,
+		s.registerDigging,
 		s.registerBuilding,
+		s.registerSigns,
 		s.registerArmSwing,
 		s.registerGameModeCommand,
 		s.registerListCommand,
