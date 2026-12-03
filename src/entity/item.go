@@ -230,7 +230,7 @@ func (it *Item) moveTowardsClosestSpace(w physics.Blocks, r *rand.Rand, centerY 
 	best, closest := sides[4], math.MaxFloat64
 
 	for _, side := range sides {
-		if !physics.IsSolid(w, bx+side.dx, by+side.dy, bz+side.dz) && side.distance < closest {
+		if !physics.IsFullBlock(w, bx+side.dx, by+side.dy, bz+side.dz) && side.distance < closest {
 			best, closest = side, side.distance
 		}
 	}

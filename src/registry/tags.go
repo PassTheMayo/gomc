@@ -2,18 +2,11 @@ package registry
 
 import (
 	"cmp"
-	_ "embed"
-	"encoding/json"
-	"fmt"
 	"slices"
 	"sync"
-)
 
-// tags.json holds every vanilla tag for the registries the server can number,
-// with nested tag references already flattened.
-//
-//go:embed tags.json
-var tagsJSON []byte
+	"main/src/tag"
+)
 
 // Tag is a named set of registry entries, identified by network ID.
 type Tag struct {
@@ -30,11 +23,7 @@ var (
 // entries resolved to network IDs.
 func NetworkTags() map[string][]Tag {
 	networkTagsOnce.Do(func() {
-		var raw map[string]map[string][]string
-
-		if err := json.Unmarshal(tagsJSON, &raw); err != nil {
-			panic(fmt.Errorf("registry: decoding tags.json: %w", err))
-		}
+		raw := tag.All()
 
 		networkTags = make(map[string][]Tag, len(raw))
 

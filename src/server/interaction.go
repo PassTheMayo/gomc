@@ -5,6 +5,7 @@ import (
 	"main/src/food"
 	"main/src/item"
 	"main/src/packet"
+	"main/src/physics"
 	"main/src/world"
 )
 
@@ -19,11 +20,6 @@ const (
 	playerWidth        = 0.6
 	playerHeight       = 1.8
 	crouchingHeight    = 1.5
-)
-
-var (
-	airState   = block.MustParse("air")
-	waterState = block.MustParse("water[level=0]")
 )
 
 // canEditBlocks reports whether the player's game mode lets it change blocks.
@@ -42,23 +38,16 @@ func (s snapshot) inReach(pos packet.BlockPos) bool {
 	return dx*dx+dy*dy+dz*dz <= maxReach*maxReach
 }
 
-// overlaps reports whether the player's body overlaps a block.
-func (s snapshot) overlaps(pos packet.BlockPos) bool {
-	bx, by, bz := float64(pos.X), float64(pos.Y), float64(pos.Z)
-	half := playerWidth / 2
-
-	return s.X+half > bx && s.X-half < bx+1 && s.Y+playerHeight > by && s.Y < by+1 && s.Z+half > bz && s.Z-half < bz+1
-}
-
-// registerBuilding handles placing and breaking blocks.
+// registerBuilding handles placing, using and breaking blocks.
 func (s *Server) registerBuilding() {
 	on(&s.router, s.handleDigging)
 	on(&s.router, s.handleUseItemOn)
 }
 
 // handleDigging breaks blocks. Creative players break instantly; survival
-// players report when they finish digging, except for plants and other
-// blocks that break on the first hit.
+// players report when they finish digging, except for blocks that break on
+// the first hit. Survival players punch the block they start to dig, which
+// some blocks, like dragon eggs, react to.
 func (s *Server) handleDigging(p *Player, pk *packet.PlayerAction) {
 	if !pk.IsDigging() {
 		return
@@ -66,183 +55,245 @@ func (s *Server) handleDigging(p *Player, pk *packet.PlayerAction) {
 
 	defer p.Send(&packet.BlockChangedAck{Sequence: pk.Sequence})
 
-	current, loaded := s.world.Block(int(pk.Pos.X), int(pk.Pos.Y), int(pk.Pos.Z))
+	pos := blockPos(pk.Pos)
+	current, loaded := s.world.Block(pos.X, pos.Y, pos.Z)
+	mode := p.GameMode()
 
 	switch {
 	case !loaded || !p.canEditBlocks() || !p.snapshot().inReach(pk.Pos):
 		return
-	case pk.Action == packet.ActionStopDestroyBlock && p.GameMode() == packet.GameModeSurvival:
-	case pk.Action == packet.ActionStartDestroyBlock && (p.GameMode() == packet.GameModeCreative || breaksInstantly(current)):
+	case pk.Action == packet.ActionStopDestroyBlock && mode == packet.GameModeSurvival:
+	case pk.Action == packet.ActionStartDestroyBlock && mode == packet.GameModeCreative:
+	case pk.Action == packet.ActionStartDestroyBlock:
+		s.changeBlocks(func(level block.Level) { block.Punched(level.Block(pos), level, pos) })
+
+		if !breaksInstantly(current) {
+			return
+		}
 	default:
 		return
 	}
 
-	s.destroyBlock(p, pk.Pos, current)
+	s.destroyBlock(p, pos)
 }
 
-// breaksInstantly reports whether survival players break a block with one hit.
+// breaksInstantly reports whether survival players break a block with one
+// hit: one that takes no time to break, like a flower or a torch.
 func breaksInstantly(s block.StateID) bool {
-	return !block.IsAir(s) && !block.IsSolid(s) && !block.HasFluid(s) && block.LightOpacity(s) == 0
+	return !block.IsAir(s) && block.DestroyTime(s) == 0
 }
 
-// destroyBlock removes a block a player broke, leaving water behind if it was
-// waterlogged, along with the other half of two block objects like doors and
-// beds. Outside creative mode both drop their loot: the broken block's when
-// broken with a tool that harvests it, rolled before it is removed so tall
-// plants still see their other half, and the other half's as if destroyed
-// without a tool. Breaking a block wears out the tool that did it, unless
-// the block breaks at once.
-func (s *Server) destroyBlock(p *Player, pos packet.BlockPos, current block.StateID) {
-	if block.IsAir(current) {
+// destroyBlock breaks a block a player broke, like vanilla's
+// ServerPlayerGameMode.destroyBlock, leaving the fluid it held behind.
+// Everyone else sees it break; the player's client shows that itself. Outside
+// creative mode it drops its loot when broken with a tool that harvests it,
+// rolled before it is removed so tall plants still see their other half, and
+// wears out the tool, unless the block breaks at once. The blocks around it
+// react to it going, which breaks the other half of doors, beds and tall
+// plants, and whatever it held up.
+func (s *Server) destroyBlock(p *Player, pos block.Pos) {
+	creative := p.GameMode() == packet.GameModeCreative
+	tool := p.heldStack(packet.HandMain)
+
+	var broken block.StateID
+	var destroyed, harvested bool
+
+	s.changeBlocks(func(level block.Level) {
+		broken = level.Block(pos)
+
+		if block.IsAir(broken) {
+			return
+		}
+
+		harvested = !creative && harvests(tool, broken)
+		block.Breaking(broken, block.Level{Store: breakerStore{blockWorld: &s.blocks, p: p}}, pos, creative, !harvested)
+		s.levelEvent(pos, packet.LevelEventDestroyBlock, int32(broken), p)
+
+		if harvested {
+			s.dropBlockLoot(packetPos(pos), broken, tool, true)
+		}
+
+		level.SetBlock(pos, block.FluidState(broken), block.UpdateAll)
+
+		if harvested {
+			block.Broken(broken, level, pos)
+		}
+
+		destroyed = true
+	})
+
+	if !destroyed || creative {
 		return
 	}
 
-	drops := p.GameMode() != packet.GameModeCreative
-	tool := p.heldStack(packet.HandMain)
-
-	if drops && harvests(tool, current) {
-		s.dropBlockLoot(pos, current, tool, true)
+	if harvested {
 		p.exhaust(food.ExhaustionMine)
 	}
 
-	if wear := minedWear(tool, current); drops && wear > 0 {
+	if wear := minedWear(tool, broken); wear > 0 {
 		s.wearOutEquipment(p, item.SlotMainHand, wear)
 	}
-
-	s.world.SetBlock(int(pos.X), int(pos.Y), int(pos.Z), removedState(current))
-
-	if dx, dy, dz, ok := block.LinkedPart(current); ok {
-		otherPos := packet.BlockPos{X: pos.X + int32(dx), Y: pos.Y + int32(dy), Z: pos.Z + int32(dz)}
-		x, y, z := int(otherPos.X), int(otherPos.Y), int(otherPos.Z)
-
-		if other, loaded := s.world.Block(x, y, z); loaded && block.ByState(other) == block.ByState(current) {
-			if drops {
-				s.dropBlockLoot(otherPos, other, item.Stack{}, false)
-			}
-
-			s.world.SetBlock(x, y, z, removedState(other))
-		}
-	}
 }
 
-func removedState(s block.StateID) block.StateID {
-	if block.HasFluid(s) && block.IsSolid(s) {
-		return waterState
-	}
-
-	return airState
-}
-
-// handleUseItemOn places the block item held in the used hand against the
-// clicked face, swinging the player's arm for everyone else. Placing uses the
-// item up, except in creative mode; the client predicts that, so it is sent
-// the held stack either way to undo a placement the server refused.
+// handleUseItemOn handles a right click on a block face, like vanilla's
+// ServerPlayerGameMode.useItemOn: the clicked block reacts to it first, like a
+// door opening, unless the player sneaks with something in either hand, and
+// otherwise the held block item is placed. Everyone else sees the player's
+// arm swing when something happens.
 func (s *Server) handleUseItemOn(p *Player, pk *packet.UseItemOn) {
 	defer p.Send(&packet.BlockChangedAck{Sequence: pk.Sequence})
 
-	if pk.Face < int32(block.Down) || pk.Face > int32(block.East) || !p.canEditBlocks() {
+	if pk.Face < int32(block.Down) || pk.Face > int32(block.East) || p.GameMode() == packet.GameModeSpectator {
 		return
 	}
 
-	held := p.heldStack(pk.Hand)
+	snap := p.snapshot()
+	hit := block.Hit{
+		Pos:    blockPos(pk.Pos),
+		Face:   block.Direction(pk.Face),
+		X:      float64(pk.Pos.X) + float64(pk.CursorX),
+		Y:      float64(pk.Pos.Y) + float64(pk.CursorY),
+		Z:      float64(pk.Pos.Z) + float64(pk.CursorZ),
+		Inside: pk.Inside,
+	}
+
+	if snap.inReach(pk.Pos) && s.useBlock(p, pk.Hand, hit, snap) {
+		return
+	}
+
+	s.placeHeldBlock(p, pk.Hand, hit, snap)
+}
+
+// useBlock lets the clicked block react to a click with a hand and reports
+// whether it took the click. Sneaking with an item in either hand skips the
+// block, so that the item can be placed against it.
+func (s *Server) useBlock(p *Player, hand int32, hit block.Hit, snap snapshot) bool {
+	if snap.Sneaking && (!p.heldStack(packet.HandMain).IsEmpty() || !p.heldStack(packet.HandOff).IsEmpty()) {
+		return false
+	}
+
+	user := &blockUser{s: s, p: p, hand: hand}
+
+	var result block.Result
+
+	s.changeBlocks(func(level block.Level) {
+		result = block.Use(level.Block(hit.Pos), level, hit.Pos, user, hit, hand == packet.HandMain)
+	})
+
+	if result == block.Success {
+		s.swingArm(p, hand, p.heldStack(hand).InteractAnimation())
+	}
+
+	return result.Consumes()
+}
+
+// placeHeldBlock places the block item held in a hand against the clicked
+// face, following the vanilla rules of the block it places. Placing uses the
+// item up, except in creative mode; the client predicts that, so it is sent
+// the held stack either way to undo a placement the server refused.
+func (s *Server) placeHeldBlock(p *Player, hand int32, hit block.Hit, snap snapshot) {
+	held := p.heldStack(hand)
 
 	if held.IsEmpty() || int(held.Item) >= len(itemRegistry.Entries) {
 		return
 	}
 
-	b, isBlock := block.ForItem(itemRegistry.Entries[held.Item])
+	name := itemRegistry.Entries[held.Item]
 
-	if !isBlock {
+	if _, isBlock := block.ForItem(name); !isBlock {
 		return
 	}
 
-	placed := s.placeBlock(p, pk, b, held)
+	creative := p.GameMode() == packet.GameModeCreative
 
-	if p.GameMode() == packet.GameModeCreative {
+	if !creative {
+		defer p.sendHand(hand)
+	}
+
+	if !p.canEditBlocks() || p.onCooldown(held, s.gameTime.Load()) {
 		return
 	}
 
-	off := pk.Hand == packet.HandOff
+	placed := false
+
+	s.changeBlocks(func(level block.Level) {
+		ctx := &block.PlaceContext{World: level, Hit: hit, Yaw: snap.Yaw, Pitch: snap.Pitch, SecondaryUse: snap.Sneaking, Item: name}
+		placements, ok := block.PlaceItem(ctx)
+
+		if !ok || !snap.inReach(packetPos(placements[0].Pos)) || s.obstructed(placements[0]) {
+			return
+		}
+
+		for _, pl := range placements {
+			level.SetBlock(pl.Pos, pl.State, block.UpdateAll)
+		}
+
+		block.PlacedBy(placements[0].State, level, placements[0].Pos)
+		placed = true
+	})
+
+	if !placed {
+		return
+	}
+
+	s.swingArm(p, hand, held.InteractAnimation())
+
+	if creative {
+		return
+	}
+
+	off := hand == packet.HandOff
 
 	p.mu.Lock()
 
-	if current := p.handStack(pk.Hand); placed && item.Equal(current, held) {
+	if current := p.handStack(hand); item.Equal(current, held) {
 		p.inventory.SetHand(off, current.WithCount(current.Count-1))
 	}
 
-	slot := p.inventory.HandSlot(off)
+	p.mu.Unlock()
+}
+
+// sendHand sends the player the stack in one of its hands.
+func (p *Player) sendHand(hand int32) {
+	p.mu.Lock()
+	slot := p.inventory.HandSlot(hand == packet.HandOff)
 	p.mu.Unlock()
 
 	p.sendSlots([]int{slot})
 }
 
-// placeBlock places a block item held in a hand against the clicked face and
-// reports whether it did.
-func (s *Server) placeBlock(p *Player, pk *packet.UseItemOn, b *block.Block, held item.Stack) bool {
-	clicked, loaded := s.world.Block(int(pk.Pos.X), int(pk.Pos.Y), int(pk.Pos.Z))
+// obstructed reports whether a placement would put a block inside a player,
+// like vanilla's Level.isUnobstructed: only the shape entities collide with
+// counts, and spectators don't get in the way.
+func (s *Server) obstructed(pl block.Placement) bool {
+	shape := block.PlacementShape(pl.State)
 
-	if !loaded {
+	if len(shape) == 0 {
 		return false
 	}
 
-	face := block.Direction(pk.Face)
-	target := pk.Pos
+	origin := physics.Vec3{X: float64(pl.Pos.X), Y: float64(pl.Pos.Y), Z: float64(pl.Pos.Z)}
 
-	if !block.IsReplaceable(clicked) {
-		dx, dy, dz := face.Offset()
-		target = packet.BlockPos{X: pk.Pos.X + int32(dx), Y: pk.Pos.Y + int32(dy), Z: pk.Pos.Z + int32(dz)}
-	}
-
-	snap := p.snapshot()
-
-	if !snap.inReach(target) {
-		return false
-	}
-
-	replacing, _ := s.world.Block(int(target.X), int(target.Y), int(target.Z))
-	placements := b.Place(block.PlaceContext{Face: face, CursorY: pk.CursorY, Yaw: snap.Yaw, Pitch: snap.Pitch, Replacing: replacing})
-	others := s.joinedPlayers()
-
-	// Every part must fit before any is placed.
-	for _, pl := range placements {
-		pos := packet.BlockPos{X: target.X + int32(pl.DX), Y: target.Y + int32(pl.DY), Z: target.Z + int32(pl.DZ)}
-
-		if !s.canPlaceAt(pos, pl.State, others) {
-			return false
+	for _, other := range s.joinedPlayers() {
+		if other.GameMode() == packet.GameModeSpectator {
+			continue
 		}
-	}
 
-	for _, pl := range placements {
-		s.world.SetBlock(int(target.X)+pl.DX, int(target.Y)+pl.DY, int(target.Z)+pl.DZ, pl.State)
-	}
+		body := other.snapshot().box()
 
-	s.swingArm(p, pk.Hand, held.InteractAnimation())
+		for _, b := range shape {
+			box := physics.AABB{
+				Min: origin.Add(physics.Vec3{X: b.MinX, Y: b.MinY, Z: b.MinZ}),
+				Max: origin.Add(physics.Vec3{X: b.MaxX, Y: b.MaxY, Z: b.MaxZ}),
+			}
 
-	return true
-}
-
-// canPlaceAt reports whether state may be placed at pos: inside the world, in
-// a loaded chunk, into a replaceable block and not inside a player.
-func (s *Server) canPlaceAt(pos packet.BlockPos, state block.StateID, players []*Player) bool {
-	if int(pos.Y) < s.world.Dim.MinY || int(pos.Y) > s.world.Dim.MaxY() {
-		return false
-	}
-
-	current, loaded := s.world.Block(int(pos.X), int(pos.Y), int(pos.Z))
-
-	if !loaded || !block.IsReplaceable(current) {
-		return false
-	}
-
-	if block.IsSolid(state) {
-		for _, other := range players {
-			if other.snapshot().overlaps(pos) {
-				return false
+			if body.Intersects(box) {
+				return true
 			}
 		}
 	}
 
-	return true
+	return false
 }
 
 // broadcastBlockChange sends a changed block to every player whose view

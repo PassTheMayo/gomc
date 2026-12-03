@@ -57,7 +57,9 @@ type Server struct {
 	ticks         scheduler
 	entities      *entity.Tracker
 	entitySources []func() []entity.Entity
+	blocks        blockWorld
 	items         itemEntities
+	falling       fallingBlocks
 	itemUses      []*itemUseBehavior
 	commands      command.Dispatcher
 	pregenMu      sync.Mutex
@@ -157,6 +159,8 @@ func New(conf *config.Config, log *slog.Logger) (*Server, error) {
 
 	s.gameTime.Store(level.GameTime)
 	s.world.BlockChanged = s.broadcastBlockChange
+	s.world.Clock = s.gameTime.Load
+	s.blocks.s, s.blocks.rand = s, newRand()
 	s.spawn = s.findSpawn()
 	s.registerFeatures()
 
@@ -191,7 +195,9 @@ func (s *Server) registerFeatures() {
 		s.registerHealth,
 		s.registerRespawn,
 		s.registerGameTime,
+		s.registerBlockTicks,
 		s.registerItemEntities,
+		s.registerFallingBlocks,
 		s.registerEquipment,
 		s.registerAttributes,
 		s.registerVelocity,

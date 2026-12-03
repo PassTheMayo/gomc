@@ -101,6 +101,7 @@ var (
 		0x2B: (*HurtAnimation)(nil),
 		0x2D: (*KeepAlive)(nil),
 		0x2E: (*LevelChunkWithLight)(nil),
+		0x2F: (*LevelEvent)(nil),
 		0x30: (*LevelParticles)(nil),
 		0x32: (*Login)(nil),
 		0x36: (*MoveEntityPos)(nil),

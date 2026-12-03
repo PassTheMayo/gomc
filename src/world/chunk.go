@@ -28,6 +28,13 @@ type Chunk struct {
 	sections []*Section
 	version  uint64
 	packet   *packet.LevelChunkWithLight
+
+	// Scheduled ticks: those waiting, what they are for, and those read from
+	// storage until a world's clock starts them.
+	ticks     []ScheduledTick
+	scheduled map[tickKey]bool
+	saved     []SavedTick
+	clock     func() int64
 }
 
 // NewChunk assembles a chunk from its sections, ordered bottom to top.
@@ -44,7 +51,8 @@ func (c *Chunk) Read(fn func(sections []*Section)) {
 	fn(c.sections)
 }
 
-// Version returns a counter that increases with every block change.
+// Version returns a counter that increases with every change that is saved:
+// to a block or to the scheduled ticks.
 func (c *Chunk) Version() uint64 {
 	c.mu.Lock()
 	defer c.mu.Unlock()

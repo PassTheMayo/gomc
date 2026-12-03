@@ -740,8 +740,11 @@ func TestBlockEditing(t *testing.T) {
 	// Other players see the change.
 	waitFor[*packet.BlockUpdate](b, isBlockUpdate(stonePos))
 
-	// Both halves of a door are placed.
-	doorPos := a.placeOnGround(1, x-2, z, 2)
+	// Both halves of a door are placed, here on the stone: doors need a full
+	// block to stand on, which the ground, if it is leaves, isn't.
+	doorPos := packet.BlockPos{X: stonePos.X, Y: stonePos.Y + 1, Z: stonePos.Z}
+	a.send(&packet.SetCarriedItem{Slot: 1})
+	a.send(&packet.UseItemOn{Pos: stonePos, Face: int32(block.Up), CursorX: 0.5, CursorY: 1, CursorZ: 0.5, Sequence: 2})
 	lower := waitFor[*packet.BlockUpdate](a, isBlockUpdate(doorPos))
 	upper := waitFor[*packet.BlockUpdate](a, isBlockUpdate(packet.BlockPos{X: doorPos.X, Y: doorPos.Y + 1, Z: doorPos.Z}))
 
@@ -756,7 +759,7 @@ func TestBlockEditing(t *testing.T) {
 	brokenPos := packet.BlockPos{X: int32(x), Y: int32(a.groundAt(x, z-2)), Z: int32(z - 2)}
 	a.send(&packet.PlayerAction{Action: packet.ActionStartDestroyBlock, Pos: brokenPos, Face: uint8(block.Up), Sequence: 4})
 
-	if broken := waitFor[*packet.BlockUpdate](a, isBlockUpdate(brokenPos)); !block.IsAir(block.StateID(broken.State)) && block.StateID(broken.State) != waterState {
+	if broken := waitFor[*packet.BlockUpdate](a, isBlockUpdate(brokenPos)); !block.IsAir(block.StateID(broken.State)) && block.StateID(broken.State) != block.MustParse("water") {
 		t.Fatalf("broken block became %s", block.StateID(broken.State))
 	}
 
@@ -783,7 +786,7 @@ func TestBlockEditing(t *testing.T) {
 		t.Errorf("placed stone is %s after a restart", at(stonePos))
 	}
 
-	if s := at(brokenPos); !block.IsAir(s) && s != waterState {
+	if s := at(brokenPos); !block.IsAir(s) && s != block.MustParse("water") {
 		t.Errorf("broken block is %s after a restart", s)
 	}
 

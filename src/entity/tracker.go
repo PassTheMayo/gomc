@@ -171,6 +171,7 @@ func spawnPackets(e Entity, s State) []packet.Packet {
 	out := []packet.Packet{&packet.AddEntity{
 		EntityID: e.ID(), UUID: e.UUID(), Type: e.Type(),
 		X: s.X, Y: s.Y, Z: s.Z, VX: s.VX, VY: s.VY, VZ: s.VZ, Pitch: s.Pitch, Yaw: s.Yaw, HeadYaw: s.HeadYaw,
+		Data: s.Data,
 	}}
 
 	if len(s.Metadata) > 0 {

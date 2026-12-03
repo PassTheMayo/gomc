@@ -1,5 +1,5 @@
-// Package physics moves entity bounding boxes through the world's blocks.
-// Every block with a collision shape is treated as a full cube.
+// Package physics moves entity bounding boxes through the world's blocks,
+// which stop them with their collision shapes.
 package physics
 
 import (
@@ -93,28 +93,61 @@ type Blocks interface {
 	Block(x, y, z int) (block.StateID, bool)
 }
 
-// IsSolid reports whether the block at a position stops movement.
-func IsSolid(w Blocks, x, y, z int) bool {
+// fullCube is the collision shape of blocks in unloaded chunks.
+var fullCube = []block.Box{{MaxX: 1, MaxY: 1, MaxZ: 1}}
+
+// IsFullBlock reports whether the block at a position fills it, leaving an
+// entity inside no room.
+func IsFullBlock(w Blocks, x, y, z int) bool {
 	s, loaded := w.Block(x, y, z)
 
-	return !loaded || block.IsSolid(s)
+	return !loaded || block.IsCollisionShapeFullBlock(s)
 }
 
-// Collides reports whether a box overlaps any solid block.
+// eachCollisionBox calls visit with the collision boxes of the blocks around
+// an area until it returns false. Blocks a level below count too, because
+// fences and walls are taller than their block.
+func eachCollisionBox(w Blocks, area AABB, visit func(box AABB) bool) {
+	lower := area
+	lower.Min.Y--
+
+	eachBlock(lower, func(x, y, z int) bool {
+		s, loaded := w.Block(x, y, z)
+		shape := fullCube
+
+		if loaded {
+			shape = block.CollisionShape(s)
+		}
+
+		origin := Vec3{float64(x), float64(y), float64(z)}
+
+		for _, b := range shape {
+			box := AABB{Min: origin.Add(Vec3{b.MinX, b.MinY, b.MinZ}), Max: origin.Add(Vec3{b.MaxX, b.MaxY, b.MaxZ})}
+
+			if !visit(box) {
+				return false
+			}
+		}
+
+		return true
+	})
+}
+
+// Collides reports whether a box overlaps the collision shape of any block.
 func Collides(w Blocks, box AABB) bool {
 	collides := false
 
-	eachBlock(box, func(x, y, z int) bool {
-		collides = IsSolid(w, x, y, z)
+	eachCollisionBox(w, box, func(b AABB) bool {
+		collides = box.Inflate(-epsilon, -epsilon, -epsilon).Intersects(b)
 		return !collides
 	})
 
 	return collides
 }
 
-// Move moves a box by motion, stopping it at solid blocks, and returns how
-// far it actually moved. Like vanilla, the vertical axis moves first, then
-// the horizontal axis with the larger motion.
+// Move moves a box by motion, stopping it at blocks, and returns how far it
+// actually moved. Like vanilla, the vertical axis moves first, then the
+// horizontal axis with the larger motion.
 func Move(w Blocks, box AABB, motion Vec3) Vec3 {
 	var moved Vec3
 
@@ -149,18 +182,21 @@ func collideAxis(w Blocks, box AABB, axis int, d float64) float64 {
 		setComponent(&swept.Min, axis, component(box.Min, axis)+d)
 	}
 
-	eachBlock(swept, func(x, y, z int) bool {
-		if !IsSolid(w, x, y, z) {
-			return true
+	eachCollisionBox(w, swept, func(b AABB) bool {
+		// Only what the box would run into along the axis stops it.
+		for other := range 3 {
+			if other != axis && (component(box.Max, other)-epsilon <= component(b.Min, other) || component(box.Min, other)+epsilon >= component(b.Max, other)) {
+				return true
+			}
 		}
 
-		lo := component(Vec3{float64(x), float64(y), float64(z)}, axis)
+		lo, hi := component(b.Min, axis), component(b.Max, axis)
 
 		switch {
 		case d > 0 && lo >= component(box.Max, axis)-epsilon:
 			d = math.Min(d, lo-component(box.Max, axis))
-		case d < 0 && lo+1 <= component(box.Min, axis)+epsilon:
-			d = math.Max(d, lo+1-component(box.Min, axis))
+		case d < 0 && hi <= component(box.Min, axis)+epsilon:
+			d = math.Max(d, hi-component(box.Min, axis))
 		}
 
 		return true

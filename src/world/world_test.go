@@ -283,3 +283,79 @@ func TestSetBlock(t *testing.T) {
 		t.Fatal("an unchanged chunk must not be saved again")
 	}
 }
+
+func TestScheduledTicks(t *testing.T) {
+	store := &memoryStorage{saved: make(map[ChunkPos]*Chunk)}
+	w := New(Overworld, stoneGenerator{}, store, slog.New(slog.NewTextHandler(io.Discard, nil)))
+	now := int64(100)
+	w.Clock = func() int64 { return now }
+
+	w.ScheduleTick(1, 1, 1, false, "minecraft:sand", 2, 0)
+
+	if w.HasScheduledTick(1, 1, 1, false, "minecraft:sand") {
+		t.Fatal("a tick was scheduled in an unloaded chunk")
+	}
+
+	pos := ChunkPos{}
+	w.Acquire(pos)
+
+	w.ScheduleTick(1, 1, 1, false, "minecraft:sand", 2, 0)
+	w.ScheduleTick(1, 1, 1, false, "minecraft:sand", 1, 0)
+	w.ScheduleTick(2, 1, 1, false, "minecraft:oak_button", 2, 0)
+	w.ScheduleTick(3, 1, 1, false, "minecraft:repeater", 2, -1)
+	w.ScheduleTick(1, 1, 1, true, "minecraft:water", 5, 0)
+
+	if !w.HasScheduledTick(1, 1, 1, false, "minecraft:sand") || w.HasScheduledTick(1, 1, 1, false, "minecraft:gravel") {
+		t.Fatal("HasScheduledTick doesn't tell the sand tick apart")
+	}
+
+	now++
+
+	if due := w.DueTicks(); len(due) != 0 {
+		t.Fatalf("%d ticks ran early", len(due))
+	}
+
+	now++
+	due := w.DueTicks()
+
+	// The repeater has the higher priority; the others run in order, and the
+	// second tick for the sand was a duplicate.
+	if len(due) != 3 || due[0].Type != "minecraft:repeater" || due[1].Type != "minecraft:sand" || due[2].Type != "minecraft:oak_button" {
+		t.Fatalf("due ticks: %+v", due)
+	}
+
+	if w.HasScheduledTick(1, 1, 1, false, "minecraft:sand") || !w.HasScheduledTick(1, 1, 1, true, "minecraft:water") {
+		t.Fatal("a tick that ran is still scheduled, or the fluid tick is gone")
+	}
+
+	// A waiting tick is stored with the time it has left and makes its chunk
+	// worth saving.
+	c := w.loaded(pos)
+
+	if saved := c.SavedTicks(); len(saved) != 1 || saved[0].Delay != 3 || !saved[0].Fluid {
+		t.Fatalf("saved ticks: %+v", saved)
+	}
+
+	if err := w.Save(); err != nil || store.saved[pos] == nil {
+		t.Fatalf("a chunk with scheduled ticks was not saved: %v", err)
+	}
+
+	// Time stands still for the ticks of an unloaded chunk.
+	restored := NewChunk(pos, Overworld, nil)
+	restored.RestoreTicks(c.SavedTicks())
+	store.saved[pos] = restored
+	w.Release(pos)
+	w.UnloadIdle(0)
+	now += 1000
+	w.Acquire(pos)
+
+	if len(w.DueTicks()) != 0 {
+		t.Fatal("a stored tick ran as soon as its chunk loaded")
+	}
+
+	now += 3
+
+	if due = w.DueTicks(); len(due) != 1 || due[0].Type != "minecraft:water" {
+		t.Fatalf("stored tick after its delay: %+v", due)
+	}
+}

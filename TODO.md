@@ -74,7 +74,7 @@ Everything a server needs to match vanilla Minecraft: Java Edition, grouped by a
 - [x] **Parallel chunk generation**: chunks generated on every CPU core
 - [x] **Per-player chunk streaming**: each player streams chunks on its own goroutine
 - [ ] **Random ticks**: random block ticks per section, scaled by the `randomTickSpeed` rule
-- [ ] **Scheduled ticks**: block and fluid ticks scheduled for later
+- [x] **Scheduled ticks**: block and fluid ticks scheduled for later
 - [ ] **Simulation distance**: only blocks and entities near players are ticked (currently only reported to clients)
 - [ ] **Tick control**: freezing, stepping and sprinting the game with `/tick`
 - [x] **Tick loop**: 20 TPS for entity tracking, keep-alives and time
@@ -242,7 +242,7 @@ Everything a server needs to match vanilla Minecraft: Java Edition, grouped by a
 - [ ] **Entity physics**: gravity, drag, collisions and fluids
 - [x] **Equipment**: held items and armor visible to other players
 - [ ] **Experience orbs**: spawning, merging and attraction to players
-- [ ] **Falling blocks**: sand, gravel, anvils and pointed dripstone
+- [x] **Falling blocks**: sand, gravel, anvils and pointed dripstone
 - [x] **Item entities**: dropped items, merging, despawning and pickup
 - [ ] **Other entities**: area effect clouds, evoker fangs, fireworks, fishing bobbers, eyes of ender, lightning and markers
 - [x] **Player entities**: spawned for players within view distance and removed outside it
@@ -348,17 +348,17 @@ Everything a server needs to match vanilla Minecraft: Java Edition, grouped by a
 
 - [x] **Acknowledgements**: block change sequences acknowledged to clients
 - [x] **Broadcasting**: changes sent to everyone who can see the chunk
-- [ ] **Connecting blocks**: fences, walls, panes, iron bars, redstone wire and chests
-- [ ] **Interactable blocks**: right-clicking doors, levers, buttons, trapdoors, gates and other usable blocks
+- [x] **Connecting blocks**: fences, walls, panes, iron bars, redstone wire and chests
+- [x] **Interactable blocks**: right-clicking doors, levers, buttons, trapdoors, gates and other usable blocks
 - [x] **Orientation**: vanilla rules for logs, stairs, slabs, doors, beds, buttons and other shapes
-- [ ] **Placement support**: blocks that need support, like torches and flowers, can only go where they survive
+- [x] **Placement support**: blocks that need support, like torches and flowers, can only go where they survive
 - [x] **Placing blocks**: right-clicking a face with a block item
 - [x] **Player collision**: solid blocks can't be placed inside players
 - [x] **Reach check**: blocks out of reach are refused
 - [x] **Replaceable blocks**: grass, fluids and similar blocks are replaced
 - [ ] **Sign editing**: editing text, dyes, glow ink and waxing
-- [ ] **Slab merging**: two slabs combining into a double slab
-- [ ] **Stacking blocks**: snow layers, candles, sea pickles, turtle eggs and similar blocks
+- [x] **Slab merging**: two slabs combining into a double slab
+- [x] **Stacking blocks**: snow layers, candles, sea pickles, turtle eggs and similar blocks
 - [x] **Two-block objects**: both halves of doors, beds and tall plants are placed
 - [x] **Wall variants**: torches, signs, banners, heads and coral fans attach to walls
 - [x] **Waterlogging**: blocks placed in water become waterlogged
@@ -367,6 +367,8 @@ Everything a server needs to match vanilla Minecraft: Java Edition, grouped by a
 ## Block Breaking
 
 - [ ] **Break effects for others**: crack animations, particles and sounds
+  - [x] **Particles and sounds**: others see and hear a block break
+  - [ ] **Crack animations**: the cracks spreading while a player digs
 - [x] **Creative breaking**: instant on the first hit
 - [ ] **Creative weapon rule**: swords, tridents and maces can't break blocks in creative
 - [ ] **Dig speed validation**: digging times checked against tools and effects
@@ -377,7 +379,7 @@ Everything a server needs to match vanilla Minecraft: Java Edition, grouped by a
 - [x] **Instant-break blocks**: plants and similar blocks break on the first hit in survival
 - [x] **Survival breaking**: when the client finishes digging
 - [x] **Two-block objects**: breaking either half removes both
-- [ ] **Unsupported blocks**: torches, plants and other attached blocks breaking with their support
+- [x] **Unsupported blocks**: torches, plants and other attached blocks breaking with their support
 - [x] **Waterlogged blocks**: leave water behind
 
 ## Block Behaviour
@@ -388,18 +390,18 @@ Everything a server needs to match vanilla Minecraft: Java Edition, grouped by a
 - [x] **Block states**: all 35,723 states of 26.3, with properties and defaults
 - [ ] **Cauldrons**: filling with water, lava and powder snow, and washing items
 - [ ] **Composters**: composting items into bone meal
-- [ ] **Concrete powder**: hardening next to water
+- [x] **Concrete powder**: hardening next to water
 - [ ] **Copper aging**: oxidation, waxing and scraping
 - [ ] **Coral**: dying out of water
-- [ ] **Doors, trapdoors and gates**: opening and closing
+- [x] **Doors, trapdoors and gates**: opening and closing
 - [ ] **Farmland**: hydration, trampling and turning back to dirt
 - [ ] **Fire**: spreading, burning blocks, burning out and soul fire
 - [ ] **Fluid interactions**: cobblestone, stone, obsidian and basalt forming
 - [ ] **Fluids**: water and lava flow, sources, levels and waterlogged blocks
-- [ ] **Gravity blocks**: sand, gravel, concrete powder, anvils and scaffolding
+- [x] **Gravity blocks**: sand, gravel, concrete powder, anvils and scaffolding
 - [ ] **Leaf decay**: leaves far from logs disappearing
 - [ ] **Melting and freezing**: ice, snow and frosted ice
-- [ ] **Neighbour updates**: shape updates and neighbour changes propagating between blocks
+- [x] **Neighbour updates**: shape updates and neighbour changes propagating between blocks
 - [ ] **Note blocks**: instruments and pitches
 - [ ] **Plant growth**: crops, saplings, sugar cane, cactus, bamboo, kelp, vines and stems
 - [ ] **Pointed dripstone**: growth, dripping and falling

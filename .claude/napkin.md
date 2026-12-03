@@ -21,23 +21,29 @@
    Do instead: add each feature's `register…` to `registerFeatures` in `server.go`, before `registerEntityTracking` when its tick changes entity state (equipment, then attributes, then velocity).
 7. **[2026-12-02] The test client only decodes server-sent stacks with simple components**
    Do instead: add VarInt or empty component types to `simpleComponents` in `packet/item_stack.go` before asserting on stacks that carry them.
+8. **[2026-12-02] Block rules are ported from the jar one vanilla class at a time**
+   Do instead: summarise the class with the scratchpad's `db.sh <path under net/minecraft>` (one line per method) or `dc.sh` (compact bytecode), add hooks to a `behavior{class: ...}` in the family's `block/*.go` file, and test it with the `testWorld` helpers in `block/world_test.go`.
+9. **[2026-12-02] Terrain test worlds can spawn beside trees, and leaves support nothing**
+   Do instead: use `worldgen.NameFlat` (ground at `MinY+3`) or build on a block the test placed whenever a placement needs support.
 
 ## Shell & Command Reliability
 1. **[2026-12-02] The shell's `grep` wrapper silently skips binary files and some regexes**
    Do instead: use `/usr/bin/grep -a` on class files and `/usr/bin/grep -E` in pipelines over disassembly.
 2. **[2026-12-02] Rebuild the class-file disassembler instead of hunting for a JDK**
-   Do instead: copy the built `javap` from an old scratchpad (or `go build` its `main.go`) and wrap it in `dm.sh <class> <method>` that drops the header and `bsm#` lines, so one method fits in a read.
+   Do instead: copy the built `javap` from an old scratchpad (or `go build` its `main.go`) and wrap it in `dm.sh <class> <method>` that drops the header and `bsm#` lines, so one method fits in a read; `tools/brief.py` and `tools/compact.py` behind `db.sh`/`dc.sh` shrink whole classes further.
 
 ## Domain Behavior Guardrails
 1. **[2026-12-02] Player state is shared between the session and tick goroutines, and attacks touch two players**
    Do instead: mutate under `p.mu`, collect packets, unlock, then send; never hold one player's lock while taking another's, and never call `p.snapshot()` while holding `p.mu`.
-2. **[2026-12-02] Data files are generated, not hand-edited**
-   Do instead: regenerate them with the scratchpad scripts (`gen_combat.py` for item combat fields, enchantments, attributes and built-in registries; `block_props.py` for `correct_tool.json` and `destroy_time.json`); keep them minified with sorted keys, no trailing newline, and only fields the code reads.
-3. **[2026-12-02] Package `init` runs after package variables, so `var x = load()` can't use decoders registered in `init`**
+2. **[2026-12-02] Every block change goes through `s.changeBlocks`**
+   Do instead: change blocks through the `block.Level` it passes, which applies vanilla's neighbour and shape updates, never with `s.world.SetBlock`; don't hold `p.mu` when calling it (the lock order is blocks, then chunk, then player).
+3. **[2026-12-02] Data files are generated, not hand-edited**
+   Do instead: regenerate them with the scratchpad scripts (`gen_combat.py` for item combat fields, enchantments, attributes and built-in registries; `block_props.py` for `correct_tool.json` and `destroy_time.json`; `gen_block_properties.py` and `gen_shapes.py` for `block/properties.json` and `block/shapes.json`); keep them minified with sorted keys, no trailing newline, and only fields the code reads.
+4. **[2026-12-02] Package `init` runs after package variables, so `var x = load()` can't use decoders registered in `init`**
    Do instead: load data tables lazily with `sync.OnceValue`, like `loot.blockTables` and `enchantment.byID`.
-4. **[2026-12-02] Vanilla plays a player's own hurt, fall and chewing sounds client-side**
+5. **[2026-12-02] Vanilla plays a player's own hurt, fall and chewing sounds client-side**
    Do instead: send those sounds to nearby players except the source player; eat sounds, burps, attack sounds and equip sounds go to everyone.
-5. **[2026-12-02] Hits reset a player's motion in vanilla**
+6. **[2026-12-02] Hits reset a player's motion in vanilla**
    Do instead: route damage through `s.hurt`, which marks `syncVelocity`; melee restores the target's velocity after sending it (`extraKnockback`), other hits are sent with the decayed velocity by `registerVelocity`.
 
 ## User Directives

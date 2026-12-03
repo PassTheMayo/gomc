@@ -17,11 +17,17 @@ import (
 // Chunks are stored zlib compressed as:
 //
 //	version u8, section count VarInt, then per section the block states and
-//	the biomes, each as a palette of names followed by packed indices.
+//	the biomes, each as a palette of names followed by packed indices, and
+//	since version 2 the scheduled ticks: a count, then for each whether it is
+//	a fluid tick, the name of its block or fluid, its position, the delay it
+//	still has to wait and its priority.
 //
 // Storing names instead of numeric IDs keeps worlds readable after an update
 // renumbers block states or biomes.
-const chunkFormatVersion = 1
+const chunkFormatVersion = 2
+
+// maxSavedTicks bounds the scheduled ticks read from a stored chunk.
+const maxSavedTicks = 1 << 20
 
 var biomes = registry.MustGet(registry.Biome)
 
@@ -37,6 +43,19 @@ func encodeChunk(c *world.Chunk) ([]byte, error) {
 			encodeValues(w, s.BiomeValues(), func(v int32) string { return biomes.Entries[v] })
 		}
 	})
+
+	ticks := c.SavedTicks()
+	w.VarInt(int32(len(ticks)))
+
+	for _, t := range ticks {
+		w.Bool(t.Fluid)
+		w.String(t.Type)
+		w.VarInt(int32(t.X))
+		w.VarInt(int32(t.Y))
+		w.VarInt(int32(t.Z))
+		w.VarLong(t.Delay)
+		w.Byte(t.Priority)
+	}
 
 	var buf bytes.Buffer
 	zw := zlib.NewWriter(&buf)
@@ -103,8 +122,10 @@ func decodeChunk(data []byte, pos world.ChunkPos, dim world.Dimension) (*world.C
 
 	r := protocol.NewReader(raw)
 
-	if v := r.UByte(); v != chunkFormatVersion {
-		return nil, fmt.Errorf("storage: unsupported chunk format version %d", v)
+	version := r.UByte()
+
+	if version < 1 || version > chunkFormatVersion {
+		return nil, fmt.Errorf("storage: unsupported chunk format version %d", version)
 	}
 
 	n := int(r.VarInt())
@@ -137,11 +158,28 @@ func decodeChunk(data []byte, pos world.ChunkPos, dim world.Dimension) (*world.C
 		sections[i] = world.NewSection(blocks, biomeIDs)
 	}
 
+	var ticks []world.SavedTick
+
+	if version >= 2 {
+		ticks = make([]world.SavedTick, r.Length(maxSavedTicks))
+
+		for i := range ticks {
+			ticks[i] = world.SavedTick{
+				Fluid: r.Bool(), Type: r.String(32767),
+				X: int(r.VarInt()), Y: int(r.VarInt()), Z: int(r.VarInt()),
+				Delay: r.VarLong(), Priority: r.Byte(),
+			}
+		}
+	}
+
 	if err = r.Finish(); err != nil {
 		return nil, err
 	}
 
-	return world.NewChunk(pos, dim, sections), nil
+	c := world.NewChunk(pos, dim, sections)
+	c.RestoreTicks(ticks)
+
+	return c, nil
 }
 
 var errBadPaletteIndex = errors.New("storage: palette index out of range")

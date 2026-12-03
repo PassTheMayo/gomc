@@ -7,6 +7,7 @@ import (
 	"log/slog"
 	"runtime"
 	"sync"
+	"sync/atomic"
 	"time"
 
 	"main/src/block"
@@ -50,8 +51,17 @@ type World struct {
 	// chunk is locked, so updates sent from it are ordered with chunk packets.
 	BlockChanged func(x, y, z int, s block.StateID)
 
+	// Clock, when set, returns the game time scheduled ticks are measured
+	// against.
+	Clock func() int64
+
+	tickOrder atomic.Int64
+
 	mu     sync.Mutex
 	chunks map[ChunkPos]*chunkEntry
+
+	// ticking holds the loaded chunks that have scheduled ticks waiting.
+	ticking map[ChunkPos]*Chunk
 }
 
 type chunkEntry struct {
@@ -80,6 +90,7 @@ func New(dim Dimension, gen Generator, storage Storage, log *slog.Logger) *World
 		log:     log,
 		workers: make(chan struct{}, runtime.GOMAXPROCS(0)),
 		chunks:  make(map[ChunkPos]*chunkEntry),
+		ticking: make(map[ChunkPos]*Chunk),
 	}
 }
 
@@ -148,11 +159,18 @@ func (w *World) load(pos ChunkPos, e *chunkEntry) {
 		c = buf.Build()
 	}
 
+	ticking := c.start(w)
+
 	w.mu.Lock()
 	e.chunk, e.savedVersion = c, 0
 
 	if generated {
 		e.savedVersion = -1
+	}
+
+	// A chunk dropped while it loaded, as pre-generation does, stays out.
+	if ticking && w.chunks[pos] == e {
+		w.ticking[pos] = c
 	}
 
 	w.mu.Unlock()
@@ -170,6 +188,22 @@ func (w *World) loaded(pos ChunkPos) *Chunk {
 	}
 
 	return nil
+}
+
+// LoadBlock returns a block, loading or generating its chunk if needed, the
+// way vanilla reads blocks. The chunk then stays in memory until it idles
+// out like any other.
+func (w *World) LoadBlock(x, y, z int) block.StateID {
+	pos := ChunkPos{X: int32(x >> 4), Z: int32(z >> 4)}
+
+	if c := w.loaded(pos); c != nil {
+		return c.Block(x&15, y, z&15)
+	}
+
+	c := w.Acquire(pos)
+	defer w.Release(pos)
+
+	return c.Block(x&15, y, z&15)
 }
 
 // Block returns a block of a loaded chunk and whether that chunk is loaded.
@@ -258,6 +292,7 @@ func (w *World) Pregenerate(pos ChunkPos) (bool, error) {
 	if e.refs == 0 {
 		if !e.dirty() {
 			delete(w.chunks, pos)
+			delete(w.ticking, pos)
 		} else {
 			e.idleFrom = time.Now()
 		}
@@ -274,6 +309,7 @@ func (w *World) UnloadIdle(maxIdle time.Duration) {
 	for pos, e := range w.chunks {
 		if e.refs == 0 && e.chunk != nil && time.Since(e.idleFrom) >= maxIdle {
 			delete(w.chunks, pos)
+			delete(w.ticking, pos)
 
 			if e.dirty() {
 				idle = append(idle, e)

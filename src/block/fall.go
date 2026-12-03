@@ -29,9 +29,9 @@ func FallOn(s StateID, distance float64, suppressBounce bool) Fall {
 func fallReduced(reduction float64, match func(b *Block) bool) behavior {
 	return behavior{
 		match: match,
-		fall: func(_ *Block, _ StateID, distance float64, _ bool) Fall {
+		hooks: hooks{fall: func(_ *Block, _ StateID, distance float64, _ bool) Fall {
 			return Fall{Distance: distance * (1 - reduction), Multiplier: 1, DamageType: fallDamage}
-		},
+		}},
 	}
 }
 
@@ -39,8 +39,8 @@ func fallReduced(reduction float64, match func(b *Block) bool) behavior {
 func fallScaled(multiplier float32, match func(b *Block) bool) behavior {
 	return behavior{
 		match: match,
-		fall: func(_ *Block, _ StateID, distance float64, _ bool) Fall {
+		hooks: hooks{fall: func(_ *Block, _ StateID, distance float64, _ bool) Fall {
 			return Fall{Distance: distance, Multiplier: multiplier, DamageType: fallDamage}
-		},
+		}},
 	}
 }

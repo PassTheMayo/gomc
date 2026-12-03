@@ -218,15 +218,18 @@ const (
 	DataTypeByte      int32 = 0
 	DataTypeFloat     int32 = 3
 	DataTypeItemStack int32 = 7
+	DataTypeBlockPos  int32 = 10
 	DataTypePose      int32 = 20
 )
 
 // Entity data indices. Living entities, like players, keep their flags and
-// health at DataLivingFlags and DataHealth.
+// health at DataLivingFlags and DataHealth; falling blocks keep where they
+// started at DataFallingBlockStart.
 const (
 	DataSharedFlags             uint8 = 0
 	DataPose                    uint8 = 6
 	DataItem                    uint8 = 8
+	DataFallingBlockStart       uint8 = 8
 	DataLivingFlags             uint8 = 8
 	DataHealth                  uint8 = 9
 	DataPlayerModeCustomisation uint8 = 16
@@ -252,8 +255,8 @@ const (
 )
 
 // EntityDataValue is one synchronized entity data entry. The byte, float,
-// pose and item stack serializers are supported, which is what players and
-// dropped items use.
+// pose, item stack and block position serializers are supported, which is
+// what players, dropped items and falling blocks use.
 type EntityDataValue struct {
 	Index uint8
 	Type  int32
@@ -261,11 +264,12 @@ type EntityDataValue struct {
 	Float float32
 	Pose  int32
 	Item  item.Stack
+	Pos   BlockPos
 }
 
 // Equal reports whether two entries hold the same value.
 func (v EntityDataValue) Equal(o EntityDataValue) bool {
-	if v.Index != o.Index || v.Type != o.Type || v.Byte != o.Byte || v.Float != o.Float || v.Pose != o.Pose {
+	if v.Index != o.Index || v.Type != o.Type || v.Byte != o.Byte || v.Float != o.Float || v.Pose != o.Pose || v.Pos != o.Pos {
 		return false
 	}
 
@@ -294,6 +298,8 @@ func (p *SetEntityData) Encode(w *protocol.Writer) {
 			w.VarInt(v.Pose)
 		case DataTypeItemStack:
 			writeStack(w, v.Item)
+		case DataTypeBlockPos:
+			v.Pos.encode(w)
 		}
 	}
 
@@ -321,6 +327,8 @@ func (p *SetEntityData) Decode(r *protocol.Reader) {
 			v.Pose = r.VarInt()
 		case DataTypeItemStack:
 			v.Item = readStack(r)
+		case DataTypeBlockPos:
+			v.Pos.decode(r)
 		default:
 			r.Fail(errUnsupportedDataType)
 		}

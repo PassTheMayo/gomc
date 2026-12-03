@@ -9,6 +9,7 @@ import (
 
 // Sound categories, which players set volumes for.
 const (
+	SoundSourceBlocks  int32 = 4
 	SoundSourceNeutral int32 = 6
 	SoundSourcePlayers int32 = 7
 )

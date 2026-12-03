@@ -96,6 +96,34 @@ func TestChunkRoundTrip(t *testing.T) {
 	}
 }
 
+func TestChunkScheduledTicks(t *testing.T) {
+	store, err := Open(t.TempDir())
+
+	if err != nil {
+		t.Fatal(err)
+	}
+
+	defer store.Close()
+
+	ticks := []world.SavedTick{
+		{X: 5, Y: -60, Z: 300, Type: "minecraft:sand", Delay: 2},
+		{X: 6, Y: 70, Z: 301, Fluid: true, Type: "minecraft:water", Delay: -3, Priority: -1},
+	}
+
+	c := testChunk(world.ChunkPos{X: 0, Z: 18})
+	c.RestoreTicks(ticks)
+
+	if err = store.SaveChunk(c); err != nil {
+		t.Fatal(err)
+	}
+
+	loaded, err := store.LoadChunk(c.Pos, world.Overworld)
+
+	if err != nil || !reflect.DeepEqual(loaded.SavedTicks(), ticks) {
+		t.Fatalf("scheduled ticks came back as %+v, %v", loaded.SavedTicks(), err)
+	}
+}
+
 func TestCorruptRecord(t *testing.T) {
 	dir := t.TempDir()
 	store, _ := Open(dir)

@@ -38,6 +38,10 @@ type State struct {
 	// predict, such as by bouncing, so it is sent again.
 	Impulse bool
 
+	// Data is the number entities are spawned with, which means something
+	// to a few types: for a falling block it is the block state.
+	Data int32
+
 	// Metadata holds every synchronized data value, each index once.
 	Metadata []packet.EntityDataValue
 

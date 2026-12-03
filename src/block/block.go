@@ -7,6 +7,7 @@ import (
 	"encoding/json"
 	"fmt"
 	"slices"
+	"strconv"
 	"strings"
 )
 
@@ -33,6 +34,29 @@ type Block struct {
 	FirstState   StateID
 	DefaultState StateID
 	StateCount   int
+
+	// Class is the vanilla class that implements the block, such as
+	// "DoorBlock"; see Is.
+	Class string
+
+	// SetType and WoodType are the materials of doors, trapdoors, buttons and
+	// fence gates, nil for other blocks. TicksPressed is how long a button
+	// stays pressed.
+	SetType      *SetType
+	WoodType     *WoodType
+	TicksPressed int
+
+	replaceable  bool
+	forceSolid   string
+	dynamicShape bool
+	noOcclusion  bool
+	liquid       bool
+	conductor    string
+
+	// supportTag holds the blocks a stem, fungus or roots grow on, and
+	// content the plant in a flower pot.
+	supportTag *Tag
+	content    *Block
 
 	hooks hooks
 }
@@ -85,12 +109,15 @@ func init() {
 		}
 	}
 
+	initProperties()
+	initShapes()
 	initPhysics()
 	initItemsAndEntities()
 	initHarvest()
 	initDestroyTime()
 	resolveHooks()
-	waterSource = MustParse("water[level=0]")
+	initSupport()
+	initStates()
 }
 
 // decodeTuple decodes a JSON array element by element into targets.
@@ -193,6 +220,63 @@ func (b *Block) StateValues(s StateID) map[string]string {
 	}
 
 	return values
+}
+
+// Value returns the value of a property in state s, which must belong to b,
+// or "" if the block has no such property.
+func (b *Block) Value(s StateID, name string) string {
+	index := int(s - b.FirstState)
+
+	for _, p := range slices.Backward(b.Properties) {
+		if p.Name == name {
+			return p.Values[index%len(p.Values)]
+		}
+
+		index /= len(p.Values)
+	}
+
+	return ""
+}
+
+// Bool reports whether a property of state s is "true".
+func (b *Block) Bool(s StateID, name string) bool {
+	return b.Value(s, name) == "true"
+}
+
+// With returns state s, which must belong to b, with a property set to a
+// value. It panics if the block has no such property or value, which is
+// always a programming error.
+func (b *Block) With(s StateID, name, value string) StateID {
+	index, stride := int(s-b.FirstState), 1
+
+	for _, p := range slices.Backward(b.Properties) {
+		if p.Name == name {
+			v := slices.Index(p.Values, value)
+
+			if v < 0 {
+				panic(fmt.Sprintf("block: %s has no value %q for property %q", b.Name, value, name))
+			}
+
+			return s + StateID((v-index/stride%len(p.Values))*stride)
+		}
+
+		stride *= len(p.Values)
+	}
+
+	panic(fmt.Sprintf("block: %s has no property %q", b.Name, name))
+}
+
+// WithBool is With for properties that are true or false.
+func (b *Block) WithBool(s StateID, name string, value bool) StateID {
+	return b.With(s, name, strconv.FormatBool(value))
+}
+
+// Cycle returns state s with a property moved to its next value, wrapping
+// around after the last.
+func (b *Block) Cycle(s StateID, name string) StateID {
+	values := propertyValues(b, name)
+
+	return b.With(s, name, values[(slices.Index(values, b.Value(s, name))+1)%len(values)])
 }
 
 // String formats s like "minecraft:oak_log[axis=y]".

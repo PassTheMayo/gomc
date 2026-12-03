@@ -10,7 +10,9 @@ A Minecraft: Java Edition server for **Minecraft 26.3**, written from scratch in
 - **Join with your Minecraft account.** Accounts are verified with Mojang like on any official server, and everyone sees each other's skins.
 - **Explore a generated world** with oceans, beaches, hills, mountains, forests, deserts and snowy biomes across 20 biome types. A classic superflat world is also available.
 - **Play with friends.** Chat with each other, see other players walk, turn, sneak, sprint, swing their arms and eat, see what they hold and wear, and find them in the tab list.
-- **Build.** Place and break blocks. Stairs, logs, doors, beds, torches, signs and other blocks face the way you'd expect. Everyone nearby sees your changes.
+- **Build.** Place and break blocks. Stairs, logs, doors, beds, torches, signs and other blocks face the way you'd expect. Everyone nearby sees your changes, with the particles and sound of each block you break.
+- **Watch blocks react.** Torches, flowers, signs, ladders and other blocks only go where something holds them, and drop when it's broken. Fences, walls, panes and redstone dust connect to what's around them, stairs turn corners and chests pair up. Slabs combine, and snow, candles, sea pickles, turtle eggs and petals stack. Sand, gravel, concrete powder and anvils fall, concrete powder hardens in water, and scaffolding only reaches so far.
+- **Use blocks.** Right-click to open doors, trapdoors and gates, flip levers, press buttons, adjust repeaters and comparators, eat cake, put out candles, pick berries and pot plants.
 - **Use the creative inventory.** Your inventory, including enchanted and renamed items, is saved between sessions, along with your selected hotbar slot.
 - **Middle-click to pick blocks**, just like vanilla.
 - **Drop and pick up items.** Broken blocks drop what they would in vanilla, so stone needs a pickaxe and silk touch and fortune work. Dropped items fall, slide, merge and despawn after five minutes. Swap items to your off hand with the swap key.
@@ -27,7 +29,7 @@ This is an early proof of concept, so much of Minecraft is still missing:
 - Shields don't block, spears can't stab and maces don't smash. Enchantments that act after a hit, like Thorns and Fire Aspect, do nothing yet.
 - Beds don't work, so you always respawn at the world spawn.
 - Chat messages aren't signed, so players see each other's messages marked as not secure.
-- Blocks don't react to anything. Water and lava don't flow, sand doesn't fall, doors don't open, and torches float when the block under them is broken.
+- Water and lava don't flow, plants don't grow, and redstone carries no power, so levers and buttons only click.
 - Dropped items disappear when the server restarts.
 - No crafting, furnaces or chest storage.
 - Only the overworld exists. There's no Nether or End.
