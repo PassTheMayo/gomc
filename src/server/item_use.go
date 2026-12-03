@@ -102,7 +102,7 @@ func (s *Server) handleUseItem(p *Player, pk *packet.UseItem) {
 	stack := p.handStack(pk.Hand)
 	p.mu.Unlock()
 
-	if stack.IsEmpty() || p.onCooldown(stack, s.gameTime.Load()) {
+	if stack.IsEmpty() || p.onCooldown(stack, s.tickCount.Load()) {
 		return
 	}
 

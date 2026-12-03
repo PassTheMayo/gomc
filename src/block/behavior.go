@@ -108,6 +108,11 @@ type hooks struct {
 	// experience returns the experience state s drops when a player
 	// harvests it, and whether enchantments like silk touch may change it.
 	experience func(b *Block, s StateID, r *rand.Rand) (xp int32, enchantable bool)
+
+	// randomlyTicks reports whether state s takes random ticks, which
+	// randomTick then runs, like vanilla's isRandomlyTicking.
+	randomlyTicks func(b *Block, s StateID) bool
+	randomTick    func(b *Block, s StateID, w World, pos Pos)
 }
 
 var defaultHooks = hooks{
@@ -165,6 +170,9 @@ var defaultHooks = hooks{
 	landed: func(*Block, StateID, World, Pos, StateID) {},
 
 	experience: func(*Block, StateID, *rand.Rand) (int32, bool) { return 0, true },
+
+	randomlyTicks: func(*Block, StateID) bool { return false },
+	randomTick:    func(*Block, StateID, World, Pos) {},
 }
 
 // behaviors holds every block family that differs from the defaults. Family
@@ -214,6 +222,8 @@ var hookFields = []struct {
 	{"shattered", func(h *hooks) bool { return h.shattered != nil }, func(d, s *hooks) { d.shattered = s.shattered }},
 	{"punched", func(h *hooks) bool { return h.punched != nil }, func(d, s *hooks) { d.punched = s.punched }},
 	{"experience", func(h *hooks) bool { return h.experience != nil }, func(d, s *hooks) { d.experience = s.experience }},
+	{"randomlyTicks", func(h *hooks) bool { return h.randomlyTicks != nil }, func(d, s *hooks) { d.randomlyTicks = s.randomlyTicks }},
+	{"randomTick", func(h *hooks) bool { return h.randomTick != nil }, func(d, s *hooks) { d.randomTick = s.randomTick }},
 }
 
 // resolveHooks gives every block its hooks, like method resolution: a hook

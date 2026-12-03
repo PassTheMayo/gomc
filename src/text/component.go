@@ -151,12 +151,13 @@ func (c Component) NBT() nbt.Compound {
 	return out
 }
 
-// PlainText returns the literal text of c and its children, ignoring formatting.
+// PlainText returns the text of c without formatting, with translations in
+// English, like vanilla's getString on a server.
 func (c Component) PlainText() string {
 	s := c.Text
 
 	if c.Translate != "" {
-		s = c.Translate
+		s = translate(c.Translate, c.With)
 	}
 
 	for _, child := range c.Extra {

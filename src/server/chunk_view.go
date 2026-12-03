@@ -5,6 +5,7 @@ import (
 	"sync"
 	"time"
 
+	"main/src/gamerule"
 	"main/src/packet"
 	"main/src/world"
 )
@@ -116,6 +117,13 @@ func (v *chunkView) setRadius(radius int) {
 	v.notify()
 }
 
+// generatesChunks reports whether the player's view loads and generates the
+// chunks it needs: spectators only see chunks others loaded while the
+// spectators_generate_chunks game rule is off, like vanilla.
+func (v *chunkView) generatesChunks() bool {
+	return v.player.GameMode() != packet.GameModeSpectator || v.player.session.srv.rules.Bool(gamerule.SpectatorsGenerateChunks)
+}
+
 // acknowledge records an acknowledged batch and the client's desired rate.
 func (v *chunkView) acknowledge(chunksPerTick float32) {
 	v.mu.Lock()
@@ -167,13 +175,16 @@ func (v *chunkView) update() {
 	}
 
 	size := max(1, int(math.Ceil(float64(rate))))
+	generates := v.generatesChunks()
 	var batch []world.ChunkPos
 
 	for pos := range world.InViewNearestFirst(center, radius) {
-		if _, ok := v.sent[pos]; !ok {
-			if batch = append(batch, pos); len(batch) == size {
-				break
-			}
+		if _, ok := v.sent[pos]; ok || !generates && !v.world.IsLoaded(pos) {
+			continue
+		}
+
+		if batch = append(batch, pos); len(batch) == size {
+			break
 		}
 	}
 

@@ -47,6 +47,20 @@ func Tick(s StateID, w World, pos Pos) {
 	b.hooks.tick(b, s, w, pos)
 }
 
+// RandomlyTicks reports whether state s takes random ticks.
+func RandomlyTicks(s StateID) bool {
+	return int(s) < len(randomTicking) && randomTicking[s]
+}
+
+// RandomTick runs a random tick of state s, which the world gives a few
+// random blocks of every section near players each game tick.
+func RandomTick(s StateID, w World, pos Pos) {
+	if RandomlyTicks(s) {
+		b := ByState(s)
+		b.hooks.randomTick(b, s, w, pos)
+	}
+}
+
 // Use handles a right click on state s, like vanilla's block interaction:
 // the block first sees what the user holds, then the click as if made with
 // an empty hand. emptyHand reports that the block may be used that way,

@@ -222,6 +222,7 @@ func TestPlayerAndLevelData(t *testing.T) {
 		Vitals:        &Vitals{Health: 13.5, Food: food.Data{Level: 17, Saturation: 2.5, Exhaustion: 3.75, TickTimer: 42}},
 		DeathLocation: &Location{Dimension: "minecraft:overworld", X: -12, Y: -130, Z: 7},
 		Experience:    experience.Data{Level: 23, Progress: 0.75, Total: 600},
+		GameMode:      3, PreviousGameMode: 0,
 	}
 
 	if err = store.SavePlayer(id, p); err != nil {
@@ -232,13 +233,46 @@ func TestPlayerAndLevelData(t *testing.T) {
 		t.Fatalf("LoadPlayer = %+v, %v, %v", got, found, err)
 	}
 
-	l := LevelData{Seed: -1234567890123, GameTime: 24000, Generator: "terrain"}
+	l := LevelData{
+		Seed: -1234567890123, GameTime: 24000, Generator: "terrain", ClockTicks: 1000,
+		DifficultyLocked: true, Hardcore: true,
+		GameRules: map[string]string{"keep_inventory": "true", "random_tick_speed": "20"},
+	}
 
 	if err = store.SaveLevel(l); err != nil {
 		t.Fatal(err)
 	}
 
-	if got, found, err := store.LoadLevel(); !found || err != nil || got != l {
+	if got, found, err := store.LoadLevel(); !found || err != nil || !reflect.DeepEqual(got, l) {
+		t.Fatalf("LoadLevel = %+v, %v, %v", got, found, err)
+	}
+}
+
+// Version 1 level files, written before the clock and game rules were saved,
+// keep the clock at the game time.
+func TestLevelDataVersion1(t *testing.T) {
+	store, err := Open(t.TempDir())
+
+	if err != nil {
+		t.Fatal(err)
+	}
+
+	defer store.Close()
+
+	w := protocol.NewWriter()
+	w.Raw([]byte(levelMagic))
+	w.UByte(1)
+	w.Long(42)
+	w.Long(24000)
+	w.String("flat")
+
+	if err = writeFileAtomic(store.levelPath(), w.Bytes()); err != nil {
+		t.Fatal(err)
+	}
+
+	want := LevelData{Seed: 42, GameTime: 24000, Generator: "flat", ClockTicks: 24000}
+
+	if got, found, err := store.LoadLevel(); !found || err != nil || !reflect.DeepEqual(got, want) {
 		t.Fatalf("LoadLevel = %+v, %v, %v", got, found, err)
 	}
 }
@@ -267,7 +301,7 @@ func TestPlayerDataVersion1(t *testing.T) {
 		t.Fatal(err)
 	}
 
-	want := PlayerData{X: 1.5, Y: 70, Z: -8.25, Yaw: 90, Pitch: -10}
+	want := PlayerData{X: 1.5, Y: 70, Z: -8.25, Yaw: 90, Pitch: -10, GameMode: -1, PreviousGameMode: -1}
 
 	if got, found, err := store.LoadPlayer(id); !found || err != nil || !reflect.DeepEqual(got, want) {
 		t.Fatalf("LoadPlayer = %+v, %v, %v", got, found, err)

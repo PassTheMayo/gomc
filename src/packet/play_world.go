@@ -180,6 +180,12 @@ const (
 	// GameEventChangeGameMode switches the player to the game mode in Value.
 	GameEventChangeGameMode uint8 = 3
 
+	// GameEventImmediateRespawn and GameEventLimitedCrafting tell the client
+	// whether the immediate_respawn and limited_crafting game rules are on,
+	// with a Value of 1 or 0.
+	GameEventImmediateRespawn uint8 = 11
+	GameEventLimitedCrafting  uint8 = 12
+
 	// GameEventLevelChunksLoadStart tells the client chunks are about to
 	// arrive so it can leave the loading screen once its own chunk is present.
 	GameEventLevelChunksLoadStart uint8 = 13

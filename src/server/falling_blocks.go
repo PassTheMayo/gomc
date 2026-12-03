@@ -8,6 +8,7 @@ import (
 	"main/src/block"
 	"main/src/damage"
 	"main/src/entity"
+	"main/src/gamerule"
 	"main/src/item"
 	"main/src/packet"
 	"main/src/physics"
@@ -31,10 +32,11 @@ type fallingBlocks struct {
 }
 
 // registerFallingBlocks lets sand, gravel, anvils and other falling blocks
-// fall every tick and settle where they land, like vanilla's
-// FallingBlockEntity. Blocks in unloaded chunks wait until their chunk loads.
+// fall every tick the game runs and settle where they land, like vanilla's
+// FallingBlockEntity. Blocks only fall while they are loaded and near enough
+// to a player.
 func (s *Server) registerFallingBlocks() {
-	s.ticks.every(1, func(*tick) {
+	s.ticks.simulate(func(t *tick) {
 		s.falling.mu.Lock()
 		s.falling.blocks = append(s.falling.blocks, s.falling.pending...)
 		s.falling.pending = nil
@@ -46,7 +48,7 @@ func (s *Server) registerFallingBlocks() {
 
 		s.changeBlocks(func(level block.Level) {
 			for _, f := range s.falling.blocks {
-				if s.isLoaded(f.Position()) {
+				if s.simulates(t, f.Position()) {
 					s.tickFallingBlock(level, f)
 				}
 			}
@@ -168,13 +170,13 @@ func waterBetween(level block.Level, from, to physics.Vec3) (block.Pos, bool) {
 }
 
 // dropFallingBlock removes a falling block, leaving its item behind if it
-// drops one.
+// drops one and the entity_drops game rule is on.
 func (s *Server) dropFallingBlock(f *entity.FallingBlock) {
 	f.Removed = true
 
 	id, ok := itemRegistry.ID(block.ItemOf(f.Block))
 
-	if !f.Options.DropItem || !ok {
+	if !f.Options.DropItem || !ok || !s.rules.Bool(gamerule.EntityDrops) {
 		return
 	}
 

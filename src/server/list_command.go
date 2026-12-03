@@ -20,7 +20,7 @@ func (s *Server) registerListCommand() {
 
 	s.commands.Register(command.Literal("list",
 		command.Literal("uuids").Executes(func(ctx *command.Context) { s.listPlayers(ctx, nameAndID) }),
-	).Executes(func(ctx *command.Context) { s.listPlayers(ctx, name) }), false)
+	).Executes(func(ctx *command.Context) { s.listPlayers(ctx, name) }), command.LevelAll)
 }
 
 // listPlayers replies with the number of players, the player limit and the
@@ -37,9 +37,9 @@ func (s *Server) listPlayers(ctx *command.Context, format func(p *Player) text.C
 		parts[i] = format(p)
 	}
 
-	ctx.Source.Reply(text.Translatable("commands.list.players",
+	ctx.Success(text.Translatable("commands.list.players",
 		text.Text(fmt.Sprint(len(players))),
 		text.Text(fmt.Sprint(s.conf.MaxPlayers)),
 		text.List(parts),
-	))
+	), false)
 }

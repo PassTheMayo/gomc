@@ -91,7 +91,7 @@ func (s *Server) finishConsuming(p *Player, stack item.Stack) item.Stack {
 	}
 
 	if cooldown, ok := stack.UseCooldown(); ok {
-		p.startCooldown(cooldown.Group, cooldown.Ticks(), s.gameTime.Load())
+		p.startCooldown(cooldown.Group, cooldown.Ticks(), s.tickCount.Load())
 	}
 
 	if id, ok := stack.UseRemainder(); ok && left.Count < stack.Count {

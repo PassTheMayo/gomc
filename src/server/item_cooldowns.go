@@ -8,7 +8,7 @@ import (
 // registerItemCooldowns takes items off cooldown when their time is up.
 func (s *Server) registerItemCooldowns() {
 	s.ticks.every(1, func(t *tick) {
-		now := s.gameTime.Load()
+		now := s.tickCount.Load()
 
 		for _, p := range t.players {
 			p.expireCooldowns(now)

@@ -195,6 +195,11 @@ func (w *World) loaded(pos ChunkPos) *Chunk {
 	return nil
 }
 
+// IsLoaded reports whether the chunk at pos is in memory.
+func (w *World) IsLoaded(pos ChunkPos) bool {
+	return w.loaded(pos) != nil
+}
+
 // LoadBlock returns a block, loading or generating its chunk if needed, the
 // way vanilla reads blocks. The chunk then stays in memory until it idles
 // out like any other.

@@ -89,8 +89,14 @@ func (s *Server) handleDigging(p *Player, pk *packet.PlayerAction) {
 
 // startDigging starts digging a block. Creative players break it at once, and
 // so do survival players who dig it fast enough; others punch it, which some
-// blocks, like dragon eggs, react to, and start to crack it.
+// blocks, like dragon eggs, react to, and start to crack it. Blocks under
+// spawn protection can't be dug.
 func (s *Server) startDigging(p *Player, pos block.Pos, face block.Direction) {
+	if s.underSpawnProtection(p, pos) {
+		s.refuseSpawnProtected(p, pos)
+		return
+	}
+
 	if !p.canEditBlocks() {
 		s.resendBlock(p, pos)
 		return
@@ -107,7 +113,7 @@ func (s *Server) startDigging(p *Player, pos block.Pos, face block.Direction) {
 		return
 	}
 
-	start := s.gameTime.Load()
+	start := s.tickCount.Load()
 	progress := float32(1)
 
 	if !block.IsAir(state) {
@@ -147,7 +153,7 @@ func (s *Server) stopDigging(p *Player, pos block.Pos) {
 		return
 	}
 
-	if s.destroyProgress(p, state)*float32(s.gameTime.Load()-p.dig.start+1) >= stopDigTolerance {
+	if s.destroyProgress(p, state)*float32(s.tickCount.Load()-p.dig.start+1) >= stopDigTolerance {
 		p.dig.active = false
 		s.showCracks(p, pos, -1)
 		s.destroyAndAck(p, pos)
@@ -178,7 +184,7 @@ func (s *Server) abortDigging(p *Player, pos block.Pos) {
 // with particles and, every fourth tick, the sound of a hit for those
 // around it.
 func (s *Server) tickDigging(p *Player) {
-	now := s.gameTime.Load()
+	now := s.tickCount.Load()
 
 	switch {
 	case p.dig.delayed:

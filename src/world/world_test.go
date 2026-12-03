@@ -288,6 +288,9 @@ func TestSetBlock(t *testing.T) {
 	}
 }
 
+// everywhere lets every loaded chunk tick.
+func everywhere(ChunkPos) bool { return true }
+
 func TestScheduledTicks(t *testing.T) {
 	store := &memoryStorage{saved: make(map[ChunkPos]*Chunk)}
 	w := New(Overworld, stoneGenerator{}, store, slog.New(slog.NewTextHandler(io.Discard, nil)))
@@ -315,12 +318,18 @@ func TestScheduledTicks(t *testing.T) {
 
 	now++
 
-	if due := w.DueTicks(); len(due) != 0 {
+	if due := w.DueTicks(everywhere); len(due) != 0 {
 		t.Fatalf("%d ticks ran early", len(due))
 	}
 
 	now++
-	due := w.DueTicks()
+
+	// Ticks of chunks that don't tick wait, however late.
+	if due := w.DueTicks(func(ChunkPos) bool { return false }); len(due) != 0 {
+		t.Fatalf("%d ticks ran in a chunk that doesn't tick", len(due))
+	}
+
+	due := w.DueTicks(everywhere)
 
 	// The repeater has the higher priority; the others run in order, and the
 	// second tick for the sand was a duplicate.
@@ -353,13 +362,13 @@ func TestScheduledTicks(t *testing.T) {
 	now += 1000
 	w.Acquire(pos)
 
-	if len(w.DueTicks()) != 0 {
+	if len(w.DueTicks(everywhere)) != 0 {
 		t.Fatal("a stored tick ran as soon as its chunk loaded")
 	}
 
 	now += 3
 
-	if due = w.DueTicks(); len(due) != 1 || due[0].Type != "minecraft:water" {
+	if due = w.DueTicks(everywhere); len(due) != 1 || due[0].Type != "minecraft:water" {
 		t.Fatalf("stored tick after its delay: %+v", due)
 	}
 }

@@ -6,9 +6,13 @@ import "main/src/packet"
 // and shows the change in everyone's tab list. It reports false and does
 // nothing if the player is already in mode.
 func (s *Server) setGameMode(p *Player, mode int32) bool {
-	if p.gameMode.Swap(mode) == mode {
+	previous := p.gameMode.Swap(mode)
+
+	if previous == mode {
 		return false
 	}
+
+	p.previousGameMode.Store(previous)
 
 	// Like vanilla, creative players keep flying and spectators always fly.
 	p.mu.Lock()

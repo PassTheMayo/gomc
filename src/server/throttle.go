@@ -14,7 +14,7 @@ type throttle struct {
 // allow reports whether a use is allowed now and counts it if so.
 func (t *throttle) allow(now time.Time) bool {
 	if !t.last.IsZero() {
-		t.level = max(0, t.level-now.Sub(t.last).Seconds()/tickDuration.Seconds())
+		t.level = max(0, t.level-now.Sub(t.last).Seconds()/defaultTickDuration.Seconds())
 	}
 
 	t.last = now

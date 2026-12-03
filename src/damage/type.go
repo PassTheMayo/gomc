@@ -60,6 +60,9 @@ const (
 	TagBypassesEffects           = "minecraft:bypasses_effects"
 	TagBypassesEnchantments      = "minecraft:bypasses_enchantments"
 	TagIsFall                    = "minecraft:is_fall"
+	TagIsFire                    = "minecraft:is_fire"
+	TagIsDrowning                = "minecraft:is_drowning"
+	TagIsFreezing                = "minecraft:is_freezing"
 	TagAlwaysMostSignificantFall = "minecraft:always_most_significant_fall"
 	TagNoImpact                  = "minecraft:no_impact"
 	TagNoKnockback               = "minecraft:no_knockback"
@@ -83,6 +86,7 @@ var types = loadTypes()
 
 // Vanilla damage types the server deals.
 var (
+	Cramming     = mustType("minecraft:cramming")
 	Fall         = mustType("minecraft:fall")
 	OutOfWorld   = mustType("minecraft:out_of_world")
 	PlayerAttack = mustType("minecraft:player_attack")

@@ -17,10 +17,11 @@ import (
 // followed by its fields if set: the vitals, as health f32, food level VarInt,
 // saturation and exhaustion f32 and food tick timer VarInt, and the death
 // location, as dimension name and x, y, z i32. Version 4 adds the
-// experience: level VarInt, progress f32 and total VarInt.
+// experience: level VarInt, progress f32 and total VarInt. Version 5 adds the
+// game mode and the previous game mode as VarInts, -1 for none.
 const (
 	playerMagic   = "GMCP"
-	playerVersion = 4
+	playerVersion = 5
 
 	// maxInventoryItems bounds the item count read from a player file.
 	maxInventoryItems = 64
@@ -28,15 +29,19 @@ const (
 
 // PlayerData is the persisted state of a player. Vitals is nil for new
 // players and those saved before health existed, who start healthy and fed.
-// DeathLocation is where the player last died, if it ever did.
+// DeathLocation is where the player last died, if it ever did. GameMode and
+// PreviousGameMode are -1 when the player had none, like those saved before
+// game modes were.
 type PlayerData struct {
-	X, Y, Z       float64
-	Yaw, Pitch    float32
-	HeldSlot      int
-	Inventory     []InventoryItem
-	Vitals        *Vitals
-	DeathLocation *Location
-	Experience    experience.Data
+	X, Y, Z          float64
+	Yaw, Pitch       float32
+	HeldSlot         int
+	Inventory        []InventoryItem
+	Vitals           *Vitals
+	DeathLocation    *Location
+	Experience       experience.Data
+	GameMode         int32
+	PreviousGameMode int32
 }
 
 // Vitals are a player's health and hunger.
@@ -80,7 +85,7 @@ func (s *Store) LoadPlayer(id uuid.UUID) (PlayerData, bool, error) {
 		return PlayerData{}, false, err
 	}
 
-	p := PlayerData{X: r.Double(), Y: r.Double(), Z: r.Double(), Yaw: r.Float(), Pitch: r.Float()}
+	p := PlayerData{X: r.Double(), Y: r.Double(), Z: r.Double(), Yaw: r.Float(), Pitch: r.Float(), GameMode: -1, PreviousGameMode: -1}
 
 	if fileVersion >= 2 {
 		p.HeldSlot = int(r.UByte())
@@ -112,6 +117,10 @@ func (s *Store) LoadPlayer(id uuid.UUID) (PlayerData, bool, error) {
 
 	if fileVersion >= 4 {
 		p.Experience = experience.Data{Level: r.VarInt(), Progress: r.Float(), Total: r.VarInt()}
+	}
+
+	if fileVersion >= 5 {
+		p.GameMode, p.PreviousGameMode = r.VarInt(), r.VarInt()
 	}
 
 	if err = r.Finish(); err != nil {
@@ -155,6 +164,8 @@ func (s *Store) SavePlayer(id uuid.UUID, p PlayerData) error {
 		w.VarInt(p.Experience.Level)
 		w.Float(p.Experience.Progress)
 		w.VarInt(p.Experience.Total)
+		w.VarInt(p.GameMode)
+		w.VarInt(p.PreviousGameMode)
 	})
 }
 

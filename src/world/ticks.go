@@ -220,10 +220,12 @@ func (w *World) HasScheduledTick(x, y, z int, fluid bool, typ string) bool {
 	return c != nil && c.hasTick(tickKey{x: x, y: y, z: z, fluid: fluid, typ: typ})
 }
 
-// DueTicks removes and returns the scheduled ticks of loaded chunks that are
-// due, in the order they run, up to MaxTicksPerGameTick. The ticks are taken
-// while the world is locked, so a chunk that is being unloaded keeps its own.
-func (w *World) DueTicks() []ScheduledTick {
+// DueTicks removes and returns the scheduled ticks that are due in the
+// loaded chunks ticking accepts, in the order they run, up to
+// MaxTicksPerGameTick. Ticks in other chunks wait, however late, until their
+// chunk ticks again. The ticks are taken while the world is locked, so a
+// chunk that is being unloaded keeps its own.
+func (w *World) DueTicks(ticking func(ChunkPos) bool) []ScheduledTick {
 	now := w.now()
 
 	w.mu.Lock()
@@ -232,6 +234,10 @@ func (w *World) DueTicks() []ScheduledTick {
 	var due []ScheduledTick
 
 	for pos, c := range w.ticking {
+		if !ticking(pos) {
+			continue
+		}
+
 		taken, waiting := c.takeDue(now)
 		due = append(due, taken...)
 

@@ -175,11 +175,11 @@ func (s *Server) levelEvent(pos block.Pos, event, data int32, except *Player) {
 }
 
 // registerBlockTicks runs the ticks blocks scheduled, like a button popping
-// back out or sand starting to fall, once they are due. It runs after the
-// game time advances, like vanilla.
+// back out or sand starting to fall, once they are due, in the chunks near
+// enough to players. It runs after the game time advances, like vanilla.
 func (s *Server) registerBlockTicks() {
-	s.ticks.every(1, func(*tick) {
-		due := s.world.DueTicks()
+	s.ticks.simulate(func(t *tick) {
+		due := s.world.DueTicks(t.simulatesBlocksIn)
 
 		if len(due) == 0 {
 			return

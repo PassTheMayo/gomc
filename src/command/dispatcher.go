@@ -7,30 +7,47 @@ import (
 
 // command is a registered top-level command.
 type command struct {
-	root       *Node
-	restricted bool
+	root  *Node
+	level int
 }
 
 // Dispatcher holds the commands of the server.
 type Dispatcher struct {
+	// Inform, when set, tells operators what a source's command did, for
+	// the successes commands report with inform.
+	Inform func(src Source, msg text.Component)
+
 	commands []command
 }
 
-// Register adds a command whose root must be a literal. Restricted commands
-// are only visible to and usable by operators.
-func (d *Dispatcher) Register(root *Node, restricted bool) {
+// Register adds a command whose root must be a literal. Only sources with at
+// least the permission level see and may use it.
+func (d *Dispatcher) Register(root *Node, level int) {
 	if !root.isLiteral() {
 		panic("command: the root of a command must be a literal")
 	}
 
-	d.commands = append(d.commands, command{root: root, restricted: restricted})
+	d.commands = append(d.commands, command{root: root, level: level})
+}
+
+// Report tells a source what it did, like vanilla's sendSuccess: the source
+// sees the message if it accepts success messages and, with inform,
+// operators are told too if the source informs them.
+func (d *Dispatcher) Report(src Source, msg text.Component, inform bool) {
+	if src.AcceptsSuccess() {
+		src.Reply(msg)
+	}
+
+	if inform && d.Inform != nil && src.InformsAdmins() {
+		d.Inform(src, msg)
+	}
 }
 
 func (d *Dispatcher) visible(src Source) []command {
 	var out []command
 
 	for _, c := range d.commands {
-		if !c.restricted || src.IsOperator() {
+		if src.PermissionLevel() >= c.level {
 			out = append(out, c)
 		}
 	}
@@ -58,7 +75,7 @@ func (d *Dispatcher) Execute(src Source, line string) {
 		return
 	}
 
-	ctx := &Context{Source: src, values: make(map[string]any)}
+	ctx := &Context{Source: src, values: make(map[string]any), d: d}
 
 	for !r.AtEnd() {
 		next, err := node.parseChild(r, ctx)
@@ -119,6 +136,7 @@ func (d *Dispatcher) Tree(src Source) *packet.Commands {
 
 	var add func(n *Node, restricted bool) int32
 
+	// Like vanilla, nodes that need a permission are marked restricted.
 	add = func(n *Node, restricted bool) int32 {
 		index := int32(len(p.Nodes))
 		node := packet.CommandNode{Name: n.name, Executable: n.run != nil, Restricted: restricted}
@@ -141,7 +159,7 @@ func (d *Dispatcher) Tree(src Source) *packet.Commands {
 	}
 
 	for _, c := range d.visible(src) {
-		p.Nodes[0].Children = append(p.Nodes[0].Children, add(c.root, c.restricted))
+		p.Nodes[0].Children = append(p.Nodes[0].Children, add(c.root, c.level > LevelAll))
 	}
 
 	return p

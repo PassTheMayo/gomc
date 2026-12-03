@@ -103,3 +103,42 @@ func TestFlat(t *testing.T) {
 		t.Error("everything above the layers must be air")
 	}
 }
+
+// Generated trees have natural leaves that know their distance from the
+// trunk, so they decay once it is cut.
+func TestTreeLeaves(t *testing.T) {
+	gen, err := New(NameTerrain, 1, world.Overworld)
+
+	if err != nil {
+		t.Fatal(err)
+	}
+
+	leaves := 0
+
+	for cx := int32(-4); cx <= 4; cx++ {
+		for cz := int32(-4); cz <= 4; cz++ {
+			buf := world.NewChunkBuffer(world.ChunkPos{X: cx, Z: cz}, world.Overworld, gen.DefaultBiome())
+			gen.Generate(buf)
+
+			for y := world.Overworld.MinY; y <= world.Overworld.MaxY(); y++ {
+				for x := range 16 {
+					for z := range 16 {
+						s := buf.Block(x, y, z)
+
+						if b := block.ByState(s); b.Is("LeavesBlock") {
+							leaves++
+
+							if b.Value(s, "persistent") != "false" || b.Value(s, "distance") == "7" {
+								t.Fatalf("generated %s", s)
+							}
+						}
+					}
+				}
+			}
+		}
+	}
+
+	if leaves == 0 {
+		t.Fatal("no trees were generated")
+	}
+}

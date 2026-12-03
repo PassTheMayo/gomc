@@ -24,6 +24,7 @@ const (
 const (
 	flagFullCollision uint32 = 1 << (iota + int(supportKinds)*6)
 	flagLegacySolid
+	flagCollisionTopFull
 )
 
 // legacySolidSize is the average size a collision box needs for its block to
@@ -78,6 +79,10 @@ func initSupport() {
 
 			if legacySolid(b, collision) {
 				flags |= flagLegacySolid
+			}
+
+			if covers(faceRects(collision, Up), unitRect) {
+				flags |= flagCollisionTopFull
 			}
 
 			stateSupport[s] = flags
@@ -241,6 +246,13 @@ func supportOf(s StateID) uint32 {
 // like vanilla's BlockState.isFaceSturdy.
 func IsFaceSturdy(s StateID, d Direction, kind Support) bool {
 	return supportOf(s)&supportBit(d, kind) != 0
+}
+
+// IsCollisionTopFull reports whether the top of the collision shape of s
+// covers its whole block, so entities can stand anywhere on it, like
+// vanilla's Block.isFaceFull of the collision shape facing up.
+func IsCollisionTopFull(s StateID) bool {
+	return supportOf(s)&flagCollisionTopFull != 0
 }
 
 // IsCollisionShapeFullBlock reports whether the collision shape of s fills

@@ -27,10 +27,25 @@ type Player struct {
 	session  *session
 	Profile  profile.GameProfile
 	EntityID int32
-	operator bool
-	gameMode atomic.Int32
-	joined   atomic.Bool
-	chunks   *chunkView
+
+	// gameMode is the player's game mode and previousGameMode the one it
+	// had before, or -1, which the game mode switcher offers first.
+	gameMode         atomic.Int32
+	previousGameMode atomic.Int32
+
+	joined atomic.Bool
+	chunks *chunkView
+
+	// permission is the player's permission level, from command.LevelAll up.
+	permission int
+
+	// tickTimesWanted reports that the player asked to be sent the server's
+	// tick times, which it gets while it is an operator.
+	tickTimesWanted atomic.Bool
+
+	// lastAction is when the player last did something, in Unix
+	// milliseconds, for the idle timeout.
+	lastAction atomic.Int64
 
 	mu               sync.Mutex
 	x, y, z          float64
@@ -149,6 +164,7 @@ func (p *Player) savedData() storage.PlayerData {
 		HeldSlot: p.inventory.Selected(), Inventory: p.inventory.Save(),
 		Vitals:     &storage.Vitals{Health: p.health.Current, Food: p.food},
 		Experience: p.experience,
+		GameMode:   p.gameMode.Load(), PreviousGameMode: p.previousGameMode.Load(),
 	}
 
 	if l := p.deathLocation; l != nil {
@@ -170,11 +186,6 @@ func (p *Player) Send(pk packet.Packet) {
 // Reply implements command.Source by showing the message in chat.
 func (p *Player) Reply(msg text.Component) {
 	p.Send(&packet.SystemChat{Content: msg})
-}
-
-// IsOperator implements command.Source.
-func (p *Player) IsOperator() bool {
-	return p.operator
 }
 
 // updateClientInformation applies changed client settings.

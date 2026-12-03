@@ -46,13 +46,19 @@ func (s *Server) registerPregen() {
 	s.commands.Register(command.Literal("pregen",
 		command.Integer("radius", 1, maxPregenRadius).Executes(s.startPregen),
 		command.Literal("cancel").Executes(s.cancelPregen),
-	), true)
+	), command.LevelOwners)
 }
 
 // startPregen handles /pregen <radius>: it generates every chunk within
 // radius chunks of the player's chunk, measured as a square.
 func (s *Server) startPregen(ctx *command.Context) {
-	p := ctx.Source.(*Player)
+	p, ok := ctx.Source.(*Player)
+
+	if !ok {
+		ctx.Fail(text.Translatable("permissions.requires.player"))
+		return
+	}
+
 	radius := int(ctx.Int("radius"))
 	side := int64(2*radius + 1)
 	job := &pregenJob{
@@ -68,7 +74,7 @@ func (s *Server) startPregen(ctx *command.Context) {
 
 	if s.pregen != nil {
 		s.pregenMu.Unlock()
-		p.Reply(text.Text("A pre-generation is already running. Stop it with /pregen cancel.").Colored(text.Red))
+		ctx.Fail(text.Text("A pre-generation is already running. Stop it with /pregen cancel."))
 
 		return
 	}
@@ -76,8 +82,8 @@ func (s *Server) startPregen(ctx *command.Context) {
 	s.pregen = job
 	s.pregenMu.Unlock()
 
-	p.Reply(text.Text(fmt.Sprintf("Pre-generating %d chunks within %d chunks of chunk %d, %d.",
-		job.total, radius, job.center.X, job.center.Z)))
+	ctx.Success(text.Text(fmt.Sprintf("Pre-generating %d chunks within %d chunks of chunk %d, %d.",
+		job.total, radius, job.center.X, job.center.Z)), false)
 	s.log.Info("Started chunk pre-generation", "player", p.Profile.Name, "center_x", job.center.X,
 		"center_z", job.center.Z, "radius", radius, "chunks", job.total)
 
@@ -92,12 +98,12 @@ func (s *Server) cancelPregen(ctx *command.Context) {
 	s.pregenMu.Unlock()
 
 	if job == nil {
-		ctx.Source.Reply(text.Text("No pre-generation is running.").Colored(text.Red))
+		ctx.Fail(text.Text("No pre-generation is running."))
 		return
 	}
 
 	job.stop()
-	ctx.Source.Reply(text.Text("Stopping the pre-generation."))
+	ctx.Success(text.Text("Stopping the pre-generation."), false)
 }
 
 // pregenerate runs a job. Chunks are generated in rings around the center so

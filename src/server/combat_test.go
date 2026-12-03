@@ -80,7 +80,7 @@ func near[T float32 | float64](got, want T) bool {
 func TestMeleeAttack(t *testing.T) {
 	conf := testConfig(t.TempDir())
 	conf.GameMode = "survival"
-	conf.Operators = []string{"alice"}
+	conf.Operators = operators("alice")
 	srv, addr := startServer(t, conf)
 	sword := item.Of(itemIDs.MustID("minecraft:diamond_sword"), 1)
 
@@ -187,7 +187,7 @@ func TestMeleeAttack(t *testing.T) {
 func TestCriticalHit(t *testing.T) {
 	conf := testConfig(t.TempDir())
 	conf.GameMode = "survival"
-	conf.Operators = []string{"alice"}
+	conf.Operators = operators("alice")
 	srv, addr := startServer(t, conf)
 
 	a, _ := joinLoaded(t, addr, "Alice")
@@ -214,7 +214,7 @@ func TestCriticalHit(t *testing.T) {
 func TestArmor(t *testing.T) {
 	conf := testConfig(t.TempDir())
 	conf.GameMode = "survival"
-	conf.Operators = []string{"alice", "bob"}
+	conf.Operators = operators("alice", "bob")
 	srv, addr := startServer(t, conf)
 	chestplate := item.Of(itemIDs.MustID("minecraft:diamond_chestplate"), 1)
 
@@ -270,7 +270,7 @@ func TestArmor(t *testing.T) {
 func TestToolWear(t *testing.T) {
 	conf := testConfig(t.TempDir())
 	conf.GameMode = "survival"
-	conf.Operators = []string{"alice"}
+	conf.Operators = operators("alice")
 	_, addr := startServer(t, conf)
 	pickaxe := item.Of(itemIDs.MustID("minecraft:diamond_pickaxe"), 1)
 

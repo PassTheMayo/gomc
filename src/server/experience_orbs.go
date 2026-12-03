@@ -32,7 +32,8 @@ type experienceAward struct {
 
 // registerExperienceOrbs simulates experience orbs every tick: they fall,
 // drift towards players, merge and despawn, and players they touch collect
-// them. Orbs in unloaded chunks wait until their chunk loads again.
+// them. Orbs only move while the game runs and they are loaded and near
+// enough to a player; players collect them even while the game is frozen.
 func (s *Server) registerExperienceOrbs() {
 	s.orbs.rand = rand.New(rand.NewPCG(rand.Uint64(), rand.Uint64()))
 
@@ -40,7 +41,7 @@ func (s *Server) registerExperienceOrbs() {
 		targets := orbTargets(t.players)
 
 		for _, o := range s.orbs.orbs {
-			if s.isLoaded(o.Position()) && o.Tick(s.world, s.orbs.rand, targets) {
+			if s.simulates(t, o.Position()) && o.Tick(s.world, s.orbs.rand, targets) {
 				o.MergeNearby(s.orbs.orbs)
 			}
 		}

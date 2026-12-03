@@ -40,7 +40,7 @@ func (s *Server) giveExperience(p *Player, points int32) {
 		return
 	}
 
-	now := s.gameTime.Load()
+	now := s.tickCount.Load()
 
 	p.mu.Lock()
 	before := p.experience.Level

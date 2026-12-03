@@ -53,31 +53,31 @@ Everything a server needs to match vanilla Minecraft: Java Edition, grouped by a
 ## Server Administration
 
 - [x] **Configuration file**: `config.yml` with environment variable overrides
-- [ ] **Console input**: commands typed into the server console
-- [ ] **Difficulty**: peaceful, easy, normal and hard, with the difficulty lock
-- [ ] **Game rules**: all vanilla game rules and how they change behaviour
-- [x] **Graceful shutdown**: Ctrl+C saves the world before exiting
-- [ ] **Hardcore mode**: a single life and hardcore hearts
-- [ ] **Idle timeout**: kicks players who stay idle too long
-- [ ] **Operator permission levels**: levels 1–4 that limit commands
+- [x] **Console input**: commands typed into the server console, with replies in English
+- [x] **Difficulty**: peaceful, easy, normal and hard, with the difficulty lock and peaceful regeneration
+- [x] **Game rules**: every vanilla game rule, set with `/gamerule` or the game rule screen; each changes its mechanic wherever the server has it
+- [x] **Graceful shutdown**: Ctrl+C or `/stop` saves the world before exiting
+- [x] **Hardcore mode**: a single life and hardcore hearts
+- [x] **Idle timeout**: kicks players who stay idle too long
+- [x] **Operator permission levels**: levels 1–4 that limit commands
 - [x] **Operators**: names in the configuration may run operator commands
-- [ ] **PvP toggle**: turns player damage from other players on or off
-- [ ] **Query protocol**: GameSpy4 server status queries
-- [ ] **RCON**: remote console protocol
-- [ ] **Server performance metrics**: TPS and tick time reporting
-- [ ] **Spawn protection**: non-operators can't edit blocks near spawn
+- [x] **PvP toggle**: turns player damage from other players on or off with the `pvp` game rule
+- [x] **Query protocol**: GameSpy4 server status queries
+- [x] **RCON**: remote console protocol
+- [x] **Server performance metrics**: TPS and tick time reporting with `/tick query`, the debug screen chart and overload warnings
+- [x] **Spawn protection**: non-operators can't edit blocks near spawn
 - [x] **Structured logging**: `slog` output for connections, joins and errors
-- [ ] **Watchdog**: stops the server when a tick hangs past the maximum tick time
+- [x] **Watchdog**: stops the server when a tick hangs past the maximum tick time
 
 ## Ticking and Performance
 
 - [x] **Parallel chunk generation**: chunks generated on every CPU core
 - [x] **Per-player chunk streaming**: each player streams chunks on its own goroutine
-- [ ] **Random ticks**: random block ticks per section, scaled by the `randomTickSpeed` rule
+- [x] **Random ticks**: random block ticks per section, scaled by the `random_tick_speed` rule
 - [x] **Scheduled ticks**: block and fluid ticks scheduled for later
-- [ ] **Simulation distance**: only blocks and entities near players are ticked (currently only reported to clients)
-- [ ] **Tick control**: freezing, stepping and sprinting the game with `/tick`
-- [x] **Tick loop**: 20 TPS for entity tracking, keep-alives and time
+- [x] **Simulation distance**: only blocks and entities near players are ticked
+- [x] **Tick control**: freezing, stepping and sprinting the game with `/tick`
+- [x] **Tick loop**: 20 TPS by default for entity tracking, keep-alives and time
 
 ## Persistence
 
@@ -85,11 +85,11 @@ Everything a server needs to match vanilla Minecraft: Java Edition, grouped by a
 - [x] **Autosave**: changed chunks, players and level data every five minutes
 - [ ] **Block entity data**: container contents, sign text, banner patterns and other block entity NBT
 - [ ] **Entities**: mobs, items, vehicles and other entities in chunks
-- [ ] **Game rules and world settings**: saved with the level
+- [x] **Game rules and world settings**: saved with the level
 - [x] **Level data**: seed, game time and generator
-- [x] **Player data**: position, rotation, selected hotbar slot, inventory, health, hunger, experience and death location
+- [x] **Player data**: position, rotation, selected hotbar slot, inventory, health, hunger, experience, game mode and death location
   - [x] **Version-proof items**: items saved by name, with components dropped after a protocol change
-- [ ] **Player state**: effects, ender chest, spawn point and game mode
+- [ ] **Player state**: effects, ender chest and spawn point
 - [x] **Region files**: the server's own format of 32×32 chunk regions
   - [x] **Append-only records**: a crash never corrupts a region
   - [x] **Compaction**: rewrites regions with too many superseded records
@@ -173,7 +173,7 @@ Everything a server needs to match vanilla Minecraft: Java Edition, grouped by a
 - [ ] **Lightning**: strikes, fires, charged creepers and skeleton horse traps
 - [ ] **Sleeping**: skipping the night when enough players sleep
 - [ ] **Snow and ice from weather**: snow layers and ice forming during precipitation
-- [ ] **Time rules**: stopping the day cycle with game rules
+- [x] **Time rules**: stopping the day cycle with game rules
 - [ ] **Weather**: rain, snow and thunderstorms with their timers
 - [ ] **World border**: size, center, shrinking, warnings and damage
 
@@ -214,7 +214,7 @@ Everything a server needs to match vanilla Minecraft: Java Edition, grouped by a
   - [x] **At the world spawn**: dead players come back healthy and fed where new players appear
   - [ ] **At beds and respawn anchors**: respawning where a bed or charged anchor set the spawn point
 - [x] **Saved position**: returning players appear where they left
-- [x] **Spawn point**: new players appear at the world spawn
+- [x] **Spawn point**: new players appear near the world spawn, spread out by the `respawn_radius` rule
 - [ ] **Spectator mode**: flying through blocks and spectating entities
 - [ ] **Status effects**: potions and beacons, with effect timers and their behaviour
 - [x] **Tab list**: entries with skins, game mode and latency, updated as players join and leave
@@ -403,7 +403,7 @@ Everything a server needs to match vanilla Minecraft: Java Edition, grouped by a
 - [ ] **Fluid interactions**: cobblestone, stone, obsidian and basalt forming
 - [ ] **Fluids**: water and lava flow, sources, levels and waterlogged blocks
 - [x] **Gravity blocks**: sand, gravel, concrete powder, anvils and scaffolding
-- [ ] **Leaf decay**: leaves far from logs disappearing
+- [x] **Leaf decay**: leaves far from logs disappearing
 - [ ] **Melting and freezing**: ice, snow and frosted ice
 - [x] **Neighbour updates**: shape updates and neighbour changes propagating between blocks
 - [ ] **Note blocks**: instruments and pitches
@@ -472,7 +472,7 @@ Everything a server needs to match vanilla Minecraft: Java Edition, grouped by a
 - [x] **Action bar messages**: overlay text above the hotbar
 - [ ] **Chat limits**: spam throttling and message length checks
 - [ ] **Chat types**: decorations for chat, emotes, whispers and team messages
-- [x] **Command permissions**: operator-only commands hidden from other players
+- [x] **Command permissions**: commands hidden from players below their permission level
 - [ ] **Command suggestions**: server-side suggestions for arguments like player names
 - [x] **Command tree**: sent to clients for tab completion and argument checking
 - [ ] **Functions**: data-pack functions, tags, macros and `/function`
@@ -494,7 +494,7 @@ Everything a server needs to match vanilla Minecraft: Java Edition, grouped by a
   - [ ] **`/debug`**
   - [ ] **`/defaultgamemode`**
   - [ ] **`/dialog`**
-  - [ ] **`/difficulty`**
+  - [x] **`/difficulty`**
   - [ ] **`/effect`**
   - [ ] **`/enchant`**
   - [ ] **`/execute`**
@@ -502,7 +502,7 @@ Everything a server needs to match vanilla Minecraft: Java Edition, grouped by a
   - [ ] **`/fill` and `/fillbiome`**
   - [ ] **`/forceload`**
   - [x] **`/gamemode`**
-  - [ ] **`/gamerule`**
+  - [x] **`/gamerule`**
   - [ ] **`/give`**
   - [ ] **`/help`**
   - [ ] **`/item`**
@@ -529,19 +529,19 @@ Everything a server needs to match vanilla Minecraft: Java Edition, grouped by a
   - [ ] **`/scoreboard`**
   - [ ] **`/seed`**
   - [ ] **`/setblock`**
-  - [ ] **`/setidletimeout`**
+  - [x] **`/setidletimeout`**
   - [ ] **`/setworldspawn`**
   - [ ] **`/spawnpoint`**
   - [ ] **`/spectate`**
   - [ ] **`/spreadplayers`**
-  - [ ] **`/stop`**
+  - [x] **`/stop`**
   - [ ] **`/summon`**
   - [ ] **`/tag`**
   - [ ] **`/team` and `/teammsg`**
   - [ ] **`/teleport` and `/tp`**
   - [ ] **`/tellraw`**
   - [ ] **`/test`**
-  - [ ] **`/tick`**
+  - [x] **`/tick`**
   - [ ] **`/time`**
   - [ ] **`/title`**
   - [ ] **`/transfer`**

@@ -18,7 +18,7 @@ func TestExperience(t *testing.T) {
 	conf := testConfig(dir)
 	conf.World.Generator = worldgen.NameFlat
 	conf.GameMode = "survival"
-	conf.Operators = []string{"alice"}
+	conf.Operators = operators("alice")
 	srv, addr := startServer(t, conf)
 
 	a, alice := joinLoaded(t, addr, "Alice")

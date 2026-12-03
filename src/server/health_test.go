@@ -123,7 +123,7 @@ func TestFallDamage(t *testing.T) {
 func TestDeathAndRespawn(t *testing.T) {
 	conf := testConfig(t.TempDir())
 	conf.GameMode = "survival"
-	conf.Operators = []string{"alice"}
+	conf.Operators = operators("alice")
 	srv, addr := startServer(t, conf)
 	stone := registry.MustGet(registry.Item).MustID("minecraft:stone")
 	itemType := registry.MustGet(registry.EntityType).MustID("minecraft:item")

@@ -2,6 +2,7 @@ package command
 
 import (
 	"fmt"
+	"math"
 	"strconv"
 	"strings"
 
@@ -105,4 +106,151 @@ func (playersArgument) Parse(r *Reader) (any, *text.Component) {
 
 func (playersArgument) Parser() (int32, []byte) {
 	return packet.ParserEntity, []byte{packet.EntityPlayersOnly}
+}
+
+// boolArgument is true or false.
+type boolArgument struct{}
+
+// Bool returns an argument node accepting true or false, readable from the
+// context with Context.Bool.
+func Bool(name string, children ...*Node) *Node {
+	return Arg(name, boolArgument{}, children...)
+}
+
+func (boolArgument) Parse(r *Reader) (any, *text.Component) {
+	var msg text.Component
+
+	switch word := r.ReadWord(); word {
+	case "true":
+		return true, nil
+	case "false":
+		return false, nil
+	case "":
+		msg = text.Translatable("parsing.bool.expected")
+	default:
+		msg = text.Translatable("parsing.bool.invalid", text.Text(word))
+	}
+
+	return nil, &msg
+}
+
+func (boolArgument) Parser() (int32, []byte) {
+	return packet.ParserBool, nil
+}
+
+// floatArgument is a number in [min, max].
+type floatArgument struct {
+	min, max float32
+}
+
+// Float returns an argument node accepting numbers in [min, max], readable
+// from the context with Context.Float.
+func Float(name string, min, max float32, children ...*Node) *Node {
+	return Arg(name, floatArgument{min: min, max: max}, children...)
+}
+
+func (a floatArgument) Parse(r *Reader) (any, *text.Component) {
+	v, msg := parseFloat(r.ReadWord())
+
+	switch {
+	case msg != nil:
+		return nil, msg
+	case v < a.min:
+		m := text.Translatable("argument.float.low", text.Text(javaFloat(a.min)), text.Text(javaFloat(v)))
+		return nil, &m
+	case v > a.max:
+		m := text.Translatable("argument.float.big", text.Text(javaFloat(a.max)), text.Text(javaFloat(v)))
+		return nil, &m
+	}
+
+	return v, nil
+}
+
+func (a floatArgument) Parser() (int32, []byte) {
+	return packet.ParserFloat, packet.FloatProperties(a.min, a.max)
+}
+
+// timeUnits holds the ticks in each unit a time argument may be written in.
+var timeUnits = map[string]float32{"d": 24000, "s": 20, "t": 1, "": 1}
+
+// timeArgument is a number of ticks, written as a number with an optional
+// unit, of at least min.
+type timeArgument struct {
+	min int32
+}
+
+// Time returns an argument node accepting a duration like 20, 5s or 1d, of
+// at least min ticks, readable from the context in ticks with Context.Int.
+func Time(name string, min int32, children ...*Node) *Node {
+	return Arg(name, timeArgument{min: min}, children...)
+}
+
+func (a timeArgument) Parse(r *Reader) (any, *text.Component) {
+	word := r.ReadWord()
+	unitStart := strings.IndexFunc(word, notNumberChar)
+
+	if unitStart < 0 {
+		unitStart = len(word)
+	}
+
+	v, msg := parseFloat(word[:unitStart])
+
+	if msg != nil {
+		return nil, msg
+	}
+
+	factor, ok := timeUnits[word[unitStart:]]
+
+	if !ok {
+		m := text.Translatable("argument.time.invalid_unit")
+		return nil, &m
+	}
+
+	// Like vanilla, the message lists the ticks before the minimum.
+	ticks := int32(math.Floor(float64(v*factor) + 0.5))
+
+	if ticks < a.min {
+		m := text.Translatable("argument.time.tick_count_too_low", text.Text(fmt.Sprint(ticks)), text.Text(fmt.Sprint(a.min)))
+		return nil, &m
+	}
+
+	return ticks, nil
+}
+
+func (a timeArgument) Parser() (int32, []byte) {
+	return packet.ParserTime, packet.TimeProperties(a.min)
+}
+
+// parseFloat reads a number like brigadier's readFloat.
+func parseFloat(s string) (float32, *text.Component) {
+	if s == "" {
+		msg := text.Translatable("parsing.float.expected")
+		return 0, &msg
+	}
+
+	v, err := strconv.ParseFloat(s, 32)
+
+	if err != nil || strings.IndexFunc(s, notNumberChar) >= 0 {
+		msg := text.Translatable("parsing.float.invalid", text.Text(s))
+		return 0, &msg
+	}
+
+	return float32(v), nil
+}
+
+// notNumberChar reports whether c can't be part of a number brigadier reads.
+func notNumberChar(c rune) bool {
+	return (c < '0' || c > '9') && c != '.' && c != '-'
+}
+
+// javaFloat formats a number the way Java's Float.toString does for the
+// values commands show, with at least one decimal.
+func javaFloat(v float32) string {
+	s := strconv.FormatFloat(float64(v), 'f', -1, 32)
+
+	if !strings.Contains(s, ".") {
+		s += ".0"
+	}
+
+	return s
 }

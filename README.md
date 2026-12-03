@@ -12,26 +12,35 @@ A Minecraft: Java Edition server for **Minecraft 26.3**, written from scratch in
 - **Play with friends.** Chat with each other, see other players walk, turn, sneak, sprint, swing their arms and eat, see what they hold and wear, and find them in the tab list.
 - **Build.** Place and break blocks. Stairs, logs, doors, beds, torches, signs and other blocks face the way you'd expect. Everyone nearby sees your changes, with the particles and sound of each block you break. In survival, a block takes as long to break as in vanilla, depending on your tool, and everyone nearby watches the cracks spread and hears you dig. Like vanilla, swords, tridents and maces don't break blocks in creative.
 - **Write on signs.** Placing a sign opens its editor, and right-clicking either side of a sign lets you change it. Dye the text, make it glow with a glow ink sac (an ink sac undoes that) or wax the sign with honeycomb so nobody can change it.
-- **Watch blocks react.** Torches, flowers, signs, ladders and other blocks only go where something holds them, and drop when it's broken. Fences, walls, panes and redstone dust connect to what's around them, stairs turn corners and chests pair up. Slabs combine, and snow, candles, sea pickles, turtle eggs and petals stack. Sand, gravel, concrete powder and anvils fall, concrete powder hardens in water, and scaffolding only reaches so far.
+- **Watch blocks react.** Torches, flowers, signs, ladders and other blocks only go where something holds them, and drop when it's broken. Fences, walls, panes and redstone dust connect to what's around them, stairs turn corners and chests pair up. Slabs combine, and snow, candles, sea pickles, turtle eggs and petals stack. Sand, gravel, concrete powder and anvils fall, concrete powder hardens in water, and scaffolding only reaches so far. Cut down a tree and its leaves decay, dropping saplings, sticks and apples; leaves you place stay.
 - **Use blocks.** Right-click to open doors, trapdoors and gates, flip levers, press buttons, adjust repeaters and comparators, eat cake, put out candles, pick berries and pot plants.
 - **Use the creative inventory.** Your inventory, including enchanted and renamed items, is saved between sessions, along with your selected hotbar slot.
 - **Middle-click to pick blocks**, just like vanilla.
 - **Drop and pick up items.** Broken blocks drop what they would in vanilla, so stone needs a pickaxe and silk touch and fortune work. Dropped items fall, slide, merge and despawn after five minutes. Swap items to your off hand with the swap key.
-- **Survive.** In survival mode, blocks you place are used up, long falls hurt (less onto hay or a bed, not at all into water or onto slime), and the void kills. Sprinting, jumping, swimming and mining make you hungry; you heal while well fed and starve when your food runs out. Hold right-click to eat and drink. When you die, your items scatter and you respawn at the world spawn.
+- **Survive.** In survival mode, blocks you place are used up, long falls hurt (less onto hay or a bed, not at all into water or onto slime), and the void kills. Sprinting, jumping, swimming and mining make you hungry; you heal while well fed and starve when your food runs out, more harshly the higher the difficulty, and on peaceful you heal and fill up by yourself. Hold right-click to eat and drink. When you die, your items scatter and you respawn near the world spawn. In a hardcore world you get one life, then watch as a spectator.
 - **Gain experience.** Coal, diamond, emerald, lapis, redstone and nether ores, sculk, and sculk sensors, shriekers and catalysts drop experience orbs unless you mine them with Silk Touch, and spawners always do. The orbs float to you, fill your experience bar and level you up, and Mending uses them to repair your gear first. When you die, you drop some of your experience and lose the rest.
 - **Fight.** Hit other players with vanilla's attack cooldown, critical hits while falling, sword sweeps and knockback, which sprinting strengthens. Put on armor from your inventory or by right-clicking with it; it softens hits and shows above your hotbar. Weapons, tools and armor wear out and break. Enchantments that change damage, knockback, protection, durability, mining or movement work, like Sharpness, Knockback, Protection, Feather Falling, Unbreaking, Sweeping Edge and Efficiency. Death messages name whoever killed you.
-- **Come back later.** The world with the text on its signs, your position, inventory, health, hunger and experience are saved automatically every five minutes and when the server stops.
+- **Come back later.** The world with the text on its signs and its game rules, your position, game mode, inventory, health, hunger and experience are saved automatically every five minutes and when the server stops.
+
+### For Server Owners
+
+- **Operators with permission levels.** Give each operator a level from 1 to 4 to decide which commands they get. Operators of level 2 and up can also use the game mode switcher (F3+F4) and change the difficulty and game rules from their menus, and any operator can watch the server's tick times in their debug screen. Operators see what other operators, the console and remote consoles did.
+- **Every game rule.** Change any of vanilla's game rules with `/gamerule` or the game rule screen, and they're saved with the world. Rules for things the server does work like in vanilla, such as `keep_inventory`, `natural_health_regeneration`, `pvp`, `fall_damage`, `show_death_messages`, `block_drops`, `random_tick_speed`, `advance_time`, `immediate_respawn`, `respawn_radius` and `send_command_feedback`.
+- **Control the game's pace.** Freeze the game, step it forward a tick at a time, slow it down, speed it up or sprint through time with `/tick`, and check how well the server keeps up with `/tick query`. Like vanilla, only the area within the simulation distance of players moves and grows, and the log warns when the server can't keep up.
+- **Manage it from anywhere.** Type commands into the server console, or connect with any RCON tool. Server list sites and tools can query the server's status and players over the GameSpy4 query protocol.
+- **Keep things tidy.** Kick players who stay idle too long, keep everyone but operators from building near spawn, and let the watchdog stop the server with a crash report if it ever hangs.
 
 ## What Doesn't Work Yet
 
 This is an early proof of concept, so much of Minecraft is still missing:
 
 - No mobs, animals or villagers.
-- No status effects, so foods like golden apples only fill you up. The difficulty is always normal.
+- No status effects, so foods like golden apples only fill you up.
 - Shields don't block, spears can't stab and maces don't smash. Enchantments that act after a hit, like Thorns and Fire Aspect, do nothing yet.
-- Beds don't work, so you always respawn at the world spawn.
+- Beds don't work, so you always respawn near the world spawn.
 - Chat messages aren't signed, so players see each other's messages marked as not secure.
 - Water and lava don't flow, plants don't grow, and redstone carries no power, so levers and buttons only click.
+- Game rules for things the server doesn't do yet, like `mob_griefing` or `raids`, are saved but have nothing to change.
 - Dropped items and experience orbs disappear when the server restarts.
 - No crafting, furnaces or chest storage.
 - Only the overworld exists. There's no Nether or End.
@@ -48,7 +57,7 @@ cp config.example.yml config.yml
 make run
 ```
 
-Players can then join at `localhost:25565`, or at your computer's address from other machines. Stop the server with `Ctrl+C` so it saves the world before closing.
+Players can then join at `localhost:25565`, or at your computer's address from other machines. Stop the server with `Ctrl+C` or `/stop` so it saves the world before closing. While it runs, you can type commands into it, like `list` or `gamerule keep_inventory true`, and see their replies.
 
 ### Settings
 
@@ -63,17 +72,42 @@ Edit `config.yml` to change how the server works:
 | `online_mode` | `true` | Check accounts with Mojang. Turn it off only for offline LAN play |
 | `compression_threshold` | `256` | Compress network traffic above this size; `-1` turns compression off |
 | `view_distance` | `10` | How many chunks players can see (2–32) |
-| `simulation_distance` | `10` | Simulation distance shown to players (2–32) |
-| `game_mode` | `creative` | `survival`, `creative`, `adventure` or `spectator` |
-| `operators` | none | Players who can use operator commands |
+| `simulation_distance` | `10` | How many chunks around players things move and grow in (2–32) |
+| `game_mode` | `creative` | The game mode new players start in: `survival`, `creative`, `adventure` or `spectator` |
+| `force_game_mode` | `false` | Put every player in `game_mode` when they join, rather than the game mode they left in |
+| `difficulty` | `easy` | `peaceful`, `easy`, `normal` or `hard`. `/difficulty` changes it until the server restarts |
+| `hardcore` | `false` | Make a new world hardcore: always hard, and players who die become spectators |
+| `player_idle_timeout` | `0` | Kick players who stay idle this many minutes; `0` never does. `/setidletimeout` changes and saves it |
+| `spawn_protection` | `16` | How many blocks around the world spawn only operators can build in; `0` turns it off. It only applies while there are operators |
+| `max_tick_time` | `60000` | Milliseconds a single tick may take before the watchdog considers the server hung and stops it; `0` turns the watchdog off |
+| `operators` | none | Players who can use operator commands (see below) |
+| `op_permission_level` | `4` | Permission level of operators listed without one (1–4) |
+| `broadcast_console_to_ops` | `true` | Show operators what commands typed into the console did |
 | `server_links` | none | Links in the pause menu, each with a `label` and a `url` (see below) |
+| `query.enabled` | `false` | Answer status queries from server list tools (GameSpy4, over UDP) |
+| `query.port` | `25565` | Port queries are answered on |
+| `rcon.enabled` | `false` | Accept remote console connections. Needs a password |
+| `rcon.port` | `25575` | Port remote consoles connect to |
+| `rcon.password` | | Password remote consoles log in with |
+| `rcon.broadcast_to_ops` | `true` | Show operators what commands from remote consoles did |
 | `world.directory` | `world` | Folder the world is saved in |
 | `world.seed` | `0` | World seed; `0` picks a random one |
 | `world.generator` | `terrain` | `terrain` for normal worlds or `flat` for superflat |
 
-The seed and generator only apply when a world is first created. To change them, use a new `world.directory` or delete the old world folder.
+The seed, generator and `hardcore` only apply when a world is first created. To change them, use a new `world.directory` or delete the old world folder.
 
-Any setting can also be set with an environment variable of the same name in capitals, such as `PORT=25566`. For nested settings, join the parts with `_`, as in `WORLD_SEED`. List operators separated by commas: `OPERATORS=Alice,Bob`. Server links are `label=url` pairs separated by commas: `SERVER_LINKS=website=https://example.com,report_bug=https://example.com/issues`.
+Any setting can also be set with an environment variable of the same name in capitals, such as `PORT=25566`. For nested settings, join the parts with `_`, as in `WORLD_SEED` or `RCON_PASSWORD`. List operators separated by commas, with `=level` after those who get their own level: `OPERATORS=Alice,Bob=2`. Server links are `label=url` pairs separated by commas: `SERVER_LINKS=website=https://example.com,report_bug=https://example.com/issues`.
+
+### Operators
+
+Operators get commands up to their permission level, like on a vanilla server: level 1 gets no extra commands, level 2 can change game modes, difficulty and game rules, level 3 can also control ticking and the idle timeout, and level 4 can do everything, including stopping the server. List an operator by name to give them `op_permission_level`, or with a `level` of their own:
+
+```yaml
+operators:
+  - Alice
+  - name: Bob
+    level: 2
+```
 
 ### Server Links
 
@@ -100,13 +134,22 @@ Commands tab-complete in the chat box like vanilla commands.
 
 | Command | Who can use it | What it does |
 | --- | --- | --- |
-| `/gamemode <mode>` | Operators | Switches you to survival, creative, adventure or spectator |
-| `/gamemode <mode> <player>` | Operators | Switches another player's game mode |
+| `/difficulty [<difficulty>]` | Level 2 | Shows or changes the difficulty |
+| `/gamemode <mode>` | Level 2 | Switches you to survival, creative, adventure or spectator |
+| `/gamemode <mode> <player>` | Level 2 | Switches another player's game mode |
+| `/gamerule <rule> [<value>]` | Level 2 | Shows or changes a game rule |
 | `/list` | Everyone | Shows who is online |
 | `/list uuids` | Everyone | Shows who is online, with each player's UUID |
-| `/pregen <radius>` | Operators | Generates the world ahead of time for `radius` chunks around you, so exploring it later is faster |
-| `/pregen cancel` | Operators | Stops a running pre-generation |
+| `/pregen <radius>` | Level 4 | Generates the world ahead of time for `radius` chunks around you, so exploring it later is faster |
+| `/pregen cancel` | Level 4 | Stops a running pre-generation |
+| `/setidletimeout <minutes>` | Level 3 | Changes the idle timeout and saves it to `config.yml`; `0` turns it off |
+| `/stop` | Level 4 | Saves the world and stops the server |
+| `/tick query` | Level 3 | Shows whether the server keeps up and how long its ticks take |
+| `/tick rate <rate>` | Level 3 | Runs the game at `rate` ticks a second instead of 20 |
+| `/tick freeze`, `/tick unfreeze` | Level 3 | Stops and restarts everything but players |
+| `/tick step [<time>]` | Level 3 | Runs a frozen game for a tick, or for `time` like `20`, `5s` or `1d`; `/tick step stop` ends it |
+| `/tick sprint <time>` | Level 3 | Runs the game as fast as it can for `time`, then reports how fast that was; `/tick sprint stop` ends it |
 
-Game mode changes last until the player leaves; players always join in the configured `game_mode`.
+The console and remote consoles can use every command. Players keep their game mode when they leave, unless `force_game_mode` is on.
 
 Pre-generation runs in the background and shows its progress above your hotbar.

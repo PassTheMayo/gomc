@@ -48,17 +48,51 @@ func testConfig(dir string) *config.Config {
 	conf.World.Seed = 1
 	conf.World.Generator = worldgen.NameTerrain
 
+	// Tests rely on the difficulty that was once the only one, build near
+	// the spawn and pause in debuggers, so spawn protection and the
+	// watchdog stay off unless a test turns them on.
+	conf.Difficulty = "normal"
+	conf.SpawnProtection = 0
+	conf.MaxTickTime = 0
+
 	return conf
+}
+
+// operators returns operators with the given names at the default level.
+func operators(names ...string) []config.Operator {
+	ops := make([]config.Operator, len(names))
+
+	for i, name := range names {
+		ops[i] = config.Operator{Name: name}
+	}
+
+	return ops
 }
 
 func startServer(t *testing.T, conf *config.Config) (*Server, string) {
 	t.Helper()
 
-	srv, err := New(conf, slog.New(slog.NewTextHandler(io.Discard, nil)))
+	return startServerLogging(t, conf, io.Discard)
+}
+
+// discardLogger returns a logger that writes nowhere.
+func discardLogger() *slog.Logger {
+	return slog.New(slog.NewTextHandler(io.Discard, nil))
+}
+
+// startServerLogging starts a server that writes its log to w.
+func startServerLogging(t *testing.T, conf *config.Config, w io.Writer) (*Server, string) {
+	t.Helper()
+
+	srv, err := New(conf, slog.New(slog.NewTextHandler(w, nil)))
 
 	if err != nil {
 		t.Fatal(err)
 	}
+
+	// Players start right at the world spawn, the spot the spawn finder
+	// tries first this way, so tests know where they stand.
+	srv.spawnOffset = func(count int) int { return count / 2 }
 
 	ln, err := net.Listen("tcp", "127.0.0.1:0")
 
@@ -586,7 +620,7 @@ func rootCommand(tree *packet.Commands, name string) (packet.CommandNode, bool) 
 
 func TestPregenCommand(t *testing.T) {
 	conf := testConfig(t.TempDir())
-	conf.Operators = []string{"alice"}
+	conf.Operators = operators("alice")
 	srv, addr := startServer(t, conf)
 
 	a := dial(t, addr)
@@ -943,7 +977,7 @@ func TestArmSwingAndSwapHands(t *testing.T) {
 	}
 
 	// A new swing starts once the last one is past halfway.
-	time.Sleep(4 * tickDuration)
+	time.Sleep(4 * defaultTickDuration)
 	a.send(&packet.Punch{})
 	waitFor[*packet.SwingAnimation](b, isAliceSwing)
 
@@ -1029,7 +1063,7 @@ func TestListCommand(t *testing.T) {
 
 func TestGameModeCommand(t *testing.T) {
 	conf := testConfig(t.TempDir())
-	conf.Operators = []string{"alice"}
+	conf.Operators = operators("alice")
 	srv, addr := startServer(t, conf)
 
 	a := dial(t, addr)
@@ -1106,7 +1140,7 @@ func TestGameModeCommand(t *testing.T) {
 func TestItemDrops(t *testing.T) {
 	conf := testConfig(t.TempDir())
 	conf.GameMode = "survival"
-	conf.Operators = []string{"alice"}
+	conf.Operators = operators("alice")
 	_, addr := startServer(t, conf)
 
 	items := registry.MustGet(registry.Item)

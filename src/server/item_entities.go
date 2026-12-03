@@ -6,6 +6,7 @@ import (
 	"sync"
 
 	"main/src/entity"
+	"main/src/gamerule"
 	"main/src/item"
 	"main/src/packet"
 	"main/src/physics"
@@ -22,8 +23,9 @@ type itemEntities struct {
 }
 
 // registerItemEntities simulates dropped items every tick: they fall, slide,
-// merge and despawn, and players walking over them pick them up. Items in
-// unloaded chunks wait until their chunk loads again.
+// merge and despawn, and players walking over them pick them up. Items only
+// move while the game runs and they are loaded and near enough to a player;
+// players pick them up even while the game is frozen, like vanilla.
 func (s *Server) registerItemEntities() {
 	s.items.rand = rand.New(rand.NewPCG(rand.Uint64(), rand.Uint64()))
 
@@ -34,7 +36,7 @@ func (s *Server) registerItemEntities() {
 		s.items.mu.Unlock()
 
 		for _, it := range s.items.items {
-			if s.isLoaded(it.Position()) && it.Tick(s.world, s.items.rand) {
+			if s.simulates(t, it.Position()) && it.Tick(s.world, s.items.rand) {
 				it.MergeNearby(s.items.items)
 			}
 		}
@@ -69,6 +71,12 @@ func (s *Server) isLoaded(pos physics.Vec3) bool {
 	_, loaded := s.world.Block(int(math.Floor(pos.X)), int(math.Floor(pos.Y)), int(math.Floor(pos.Z)))
 
 	return loaded
+}
+
+// simulates reports whether an entity at a position moves and acts this
+// tick: while the game runs, in a loaded chunk near enough to a player.
+func (s *Server) simulates(t *tick, pos physics.Vec3) bool {
+	return t.running && t.simulatesEntitiesAt(pos) && s.isLoaded(pos)
 }
 
 // spawnItem drops a stack into the world at a position, moving at a velocity
@@ -112,8 +120,12 @@ func (s *Server) scatterFromPlayer(p *Player, stack item.Stack) {
 }
 
 // dropFromBlock pops a stack out near the middle of a block, like vanilla's
-// broken blocks.
+// Block.popResource, unless the block_drops game rule is off.
 func (s *Server) dropFromBlock(pos packet.BlockPos, stack item.Stack) {
+	if !s.rules.Bool(gamerule.BlockDrops) {
+		return
+	}
+
 	jitter := func() float64 { return rand.Float64()*0.5 - 0.25 }
 	at := physics.Vec3{
 		X: float64(pos.X) + 0.5 + jitter(),

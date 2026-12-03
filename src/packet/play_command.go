@@ -33,15 +33,18 @@ const (
 
 // Argument parser IDs from the minecraft:command_argument_type registry.
 const (
+	ParserBool     int32 = 0
+	ParserFloat    int32 = 1
 	ParserInteger  int32 = 3
 	ParserEntity   int32 = 6
 	ParserGameMode int32 = 42
+	ParserTime     int32 = 43
 )
 
-// Integer parser flags marking which bounds follow.
+// Number parser flags marking which bounds follow.
 const (
-	integerHasMin uint8 = 0x01
-	integerHasMax uint8 = 0x02
+	numberHasMin uint8 = 0x01
+	numberHasMax uint8 = 0x02
 )
 
 // EntityPlayersOnly is set in an entity argument's flags, its only property,
@@ -54,19 +57,32 @@ var errUnsupportedNode = errors.New("packet: unsupported command node")
 // Decoding needs them to find where a node ends; encoding writes the bytes
 // the argument produced.
 var parserProperties = map[int32]func(r *protocol.Reader){
+	ParserBool: func(*protocol.Reader) {},
+	ParserFloat: func(r *protocol.Reader) {
+		bounds := r.UByte()
+
+		if bounds&numberHasMin != 0 {
+			r.Float()
+		}
+
+		if bounds&numberHasMax != 0 {
+			r.Float()
+		}
+	},
 	ParserInteger: func(r *protocol.Reader) {
 		bounds := r.UByte()
 
-		if bounds&integerHasMin != 0 {
+		if bounds&numberHasMin != 0 {
 			r.Int()
 		}
 
-		if bounds&integerHasMax != 0 {
+		if bounds&numberHasMax != 0 {
 			r.Int()
 		}
 	},
 	ParserEntity:   func(r *protocol.Reader) { r.UByte() },
 	ParserGameMode: func(*protocol.Reader) {},
+	ParserTime:     func(r *protocol.Reader) { r.Int() },
 }
 
 // IntegerProperties encodes the bounds of an integer argument. math.MinInt32
@@ -76,22 +92,57 @@ func IntegerProperties(min, max int32) []byte {
 	var bounds uint8
 
 	if min != math.MinInt32 {
-		bounds |= integerHasMin
+		bounds |= numberHasMin
 	}
 
 	if max != math.MaxInt32 {
-		bounds |= integerHasMax
+		bounds |= numberHasMax
 	}
 
 	w.UByte(bounds)
 
-	if bounds&integerHasMin != 0 {
+	if bounds&numberHasMin != 0 {
 		w.Int(min)
 	}
 
-	if bounds&integerHasMax != 0 {
+	if bounds&numberHasMax != 0 {
 		w.Int(max)
 	}
+
+	return w.Bytes()
+}
+
+// FloatProperties encodes the bounds of a float argument. -math.MaxFloat32
+// and math.MaxFloat32 mean unbounded.
+func FloatProperties(min, max float32) []byte {
+	w := protocol.NewWriter()
+	var bounds uint8
+
+	if min != -math.MaxFloat32 {
+		bounds |= numberHasMin
+	}
+
+	if max != math.MaxFloat32 {
+		bounds |= numberHasMax
+	}
+
+	w.UByte(bounds)
+
+	if bounds&numberHasMin != 0 {
+		w.Float(min)
+	}
+
+	if bounds&numberHasMax != 0 {
+		w.Float(max)
+	}
+
+	return w.Bytes()
+}
+
+// TimeProperties encodes the fewest ticks a time argument accepts.
+func TimeProperties(min int32) []byte {
+	w := protocol.NewWriter()
+	w.Int(min)
 
 	return w.Bytes()
 }

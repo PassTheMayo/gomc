@@ -64,11 +64,20 @@ func (s *Server) registerBuilding() {
 // ServerPlayerGameMode.useItemOn: the clicked block reacts to it first, like a
 // door opening, unless the player sneaks with something in either hand, and
 // otherwise the held block item is placed. Everyone else sees the player's
-// arm swing when something happens.
+// arm swing when something happens. Blocks under spawn protection ignore the
+// click.
 func (s *Server) handleUseItemOn(p *Player, pk *packet.UseItemOn) {
 	defer p.Send(&packet.BlockChangedAck{Sequence: pk.Sequence})
 
 	if pk.Face < int32(block.Down) || pk.Face > int32(block.East) || p.GameMode() == packet.GameModeSpectator {
+		return
+	}
+
+	if pos := blockPos(pk.Pos); s.underSpawnProtection(p, pos) {
+		s.refuseSpawnProtected(p, pos)
+		s.resendBlock(p, pos.Offset(block.Direction(pk.Face)))
+		p.sendHand(pk.Hand)
+
 		return
 	}
 
@@ -135,7 +144,7 @@ func (s *Server) placeHeldBlock(p *Player, hand int32, hit block.Hit, snap snaps
 		defer p.sendHand(hand)
 	}
 
-	if !p.canEditBlocks() || p.onCooldown(held, s.gameTime.Load()) {
+	if !p.canEditBlocks() || p.onCooldown(held, s.tickCount.Load()) {
 		return
 	}
 

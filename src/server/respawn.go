@@ -6,6 +6,7 @@ import (
 	"main/src/entity"
 	"main/src/experience"
 	"main/src/food"
+	"main/src/gamerule"
 	"main/src/item"
 	"main/src/packet"
 	"main/src/physics"
@@ -20,13 +21,15 @@ func (s *Server) registerRespawn() {
 	})
 }
 
-// respawn brings a dead player back to life at the world spawn, healthy and
-// fed, like vanilla's PlayerList.respawn. It keeps its game mode, and others
-// see it reappear there. Its attributes start over, and the client keeps
-// none of their modifiers, so what it wears and holds applies anew. Its
-// experience is gone.
+// respawn brings a dead player back to life near the world spawn, healthy
+// and fed, like vanilla's PlayerList.respawn. It keeps its game mode, and
+// others see it reappear there. Its attributes start over, and the client
+// keeps none of their modifiers, so what it wears and holds applies anew.
+// Its experience is gone, unless keep_inventory is on or it is a spectator.
+// In hardcore worlds, it comes back as a spectator.
 func (s *Server) respawn(p *Player) {
 	mode := p.GameMode()
+	keepExperience := s.rules.Bool(gamerule.KeepInventory) || mode == packet.GameModeSpectator
 
 	p.mu.Lock()
 
@@ -47,12 +50,19 @@ func (s *Server) respawn(p *Player) {
 	p.lastHurtBy, p.lastHurtByMemory = 0, 0
 	p.loading, p.awaitingRespawn = clientLoadTicks, false
 	p.sneaking, p.sprinting, p.flying = false, false, mode == packet.GameModeSpectator
-	p.experience, p.syncExperience, p.levelUpTime, p.orbDelay = experience.Data{}, true, s.gameTime.Load(), 0
+	p.syncExperience, p.levelUpTime, p.orbDelay = true, s.tickCount.Load(), 0
+
+	if !keepExperience {
+		p.experience = experience.Data{}
+	}
+
 	held := p.inventory.Selected()
 	p.mu.Unlock()
 
+	at := s.spawnPoint()
+
 	p.Send(&packet.Respawn{Spawn: s.spawnInfo(p)})
-	p.teleport(s.spawn.X, s.spawn.Y, s.spawn.Z, s.spawn.Yaw, s.spawn.Pitch)
+	p.teleport(at.X, at.Y, at.Z, s.spawn.Yaw, s.spawn.Pitch)
 	p.Send(s.spawnPositionPacket())
 	p.Send(s.timePacket())
 	p.Send(&packet.GameEvent{Event: packet.GameEventLevelChunksLoadStart})
@@ -66,4 +76,8 @@ func (s *Server) respawn(p *Player) {
 
 	s.entities.Forget(p.EntityID)
 	p.session.log.Info("Player respawned")
+
+	if s.level.Hardcore {
+		s.setGameMode(p, packet.GameModeSpectator)
+	}
 }

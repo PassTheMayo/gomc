@@ -10,6 +10,7 @@ import (
 	"fmt"
 	"log/slog"
 	"net"
+	"os"
 	"strings"
 	"sync"
 	"sync/atomic"
@@ -21,6 +22,7 @@ import (
 	"main/src/config"
 	"main/src/difficulty"
 	"main/src/entity"
+	"main/src/gamerule"
 	"main/src/packet"
 	"main/src/storage"
 	"main/src/text"
@@ -34,12 +36,21 @@ const Brand = "go-minecraft"
 
 // Server is a running Minecraft server.
 type Server struct {
-	conf       *config.Config
-	log        *slog.Logger
-	store      *storage.Store
-	world      *world.World
-	level      storage.LevelData
-	gameTime   atomic.Int64
+	conf     *config.Config
+	log      *slog.Logger
+	store    *storage.Store
+	world    *world.World
+	level    storage.LevelData
+	gameTime atomic.Int64
+	clock    atomic.Int64
+
+	// tickCount is how many ticks the server has run. Unlike the game time,
+	// it keeps counting while /tick freezes the game, so players' own
+	// timers, like digging and item cooldowns, count with it, as vanilla's
+	// per-player tick counters do.
+	tickCount atomic.Int64
+
+	rules      *gamerule.Rules
 	gameMode   int32
 	spawn      storage.PlayerData
 	hashedSeed int64
@@ -49,12 +60,36 @@ type Server struct {
 	sessions   *auth.SessionClient
 	sessionID  uuid.UUID
 
-	// difficulty is normal, which clients assume until told otherwise; there
-	// is no setting for it yet.
-	difficulty difficulty.Difficulty
+	// difficulty is the world's difficulty.Difficulty, which /difficulty
+	// changes unless it is locked.
+	difficulty       atomic.Int32
+	difficultyLocked atomic.Bool
+
+	// idleTimeout is how many minutes players may stay idle before they are
+	// kicked, or 0 for no limit.
+	idleTimeout atomic.Int32
+
+	// stopping is closed when a command asks the server to stop.
+	stopping chan struct{}
+	stopOnce sync.Once
+
+	// crashReports is the folder the watchdog writes crash reports to, and
+	// halt how it ends the process.
+	crashReports string
+	halt         func(code int)
+
+	// spawnOffset picks which of count spots around the world spawn the
+	// spawn finder tries first.
+	spawnOffset func(count int) int
+
+	rcon  rconServer
+	query queryServer
 
 	router        router
 	ticks         scheduler
+	tickRate      *tickRate
+	tickTimes     tickTimes
+	nextTick      atomic.Int64
 	entities      *entity.Tracker
 	entitySources []func() []entity.Entity
 	blocks        blockWorld
@@ -87,6 +122,12 @@ func New(conf *config.Config, log *slog.Logger) (*Server, error) {
 		return nil, fmt.Errorf("server: unknown game mode %q", conf.GameMode)
 	}
 
+	diff, ok := difficulty.Parse(conf.Difficulty)
+
+	if !ok {
+		return nil, fmt.Errorf("server: unknown difficulty %q", conf.Difficulty)
+	}
+
 	store, err := storage.Open(conf.World.Directory)
 
 	if err != nil {
@@ -101,7 +142,7 @@ func New(conf *config.Config, log *slog.Logger) (*Server, error) {
 	}
 
 	if !found {
-		level = storage.LevelData{Seed: conf.World.Seed, Generator: conf.World.Generator}
+		level = storage.LevelData{Seed: conf.World.Seed, Generator: conf.World.Generator, Hardcore: conf.Hardcore}
 
 		if level.Seed == 0 {
 			var b [8]byte
@@ -113,9 +154,9 @@ func New(conf *config.Config, log *slog.Logger) (*Server, error) {
 			store.Close()
 			return nil, err
 		}
-	} else if level.Generator != conf.World.Generator || (conf.World.Seed != 0 && level.Seed != conf.World.Seed) {
-		log.Warn("The world was created with a different seed or generator, keeping the saved ones",
-			"seed", level.Seed, "generator", level.Generator)
+	} else if level.Generator != conf.World.Generator || (conf.World.Seed != 0 && level.Seed != conf.World.Seed) || level.Hardcore != conf.Hardcore {
+		log.Warn("The world was created with a different seed, generator or hardcore setting, keeping the saved ones",
+			"seed", level.Seed, "generator", level.Generator, "hardcore", level.Hardcore)
 	}
 
 	gen, err := worldgen.New(level.Generator, level.Seed, world.Overworld)
@@ -145,20 +186,38 @@ func New(conf *config.Config, log *slog.Logger) (*Server, error) {
 		store:      store,
 		world:      world.New(world.Overworld, gen, store, log),
 		level:      level,
+		rules:      gamerule.New(),
 		gameMode:   gameMode,
-		difficulty: difficulty.Normal,
 		hashedSeed: hashSeed(level.Seed),
 		favicon:    favicon,
 		links:      links,
 		sessions:   auth.NewSessionClient(),
 		sessionID:  uuid.New(),
 		quit:       make(chan struct{}),
-		players:    make(map[uuid.UUID]*Player),
-		conns:      make(map[*session]struct{}),
-		entities:   entity.NewTracker(),
+		stopping:   make(chan struct{}),
+
+		crashReports: "crash-reports",
+		halt:         os.Exit,
+		spawnOffset:  randomSpawnOffset,
+		players:      make(map[uuid.UUID]*Player),
+		conns:        make(map[*session]struct{}),
+		entities:     entity.NewTracker(),
+		tickRate:     newTickRate(),
 	}
 
 	s.gameTime.Store(level.GameTime)
+	s.clock.Store(level.ClockTicks)
+	s.rules.Load(level.GameRules)
+	s.difficultyLocked.Store(level.DifficultyLocked)
+	s.idleTimeout.Store(int32(conf.PlayerIdleTimeout))
+
+	// Like the vanilla server, the configured difficulty applies on every
+	// start, and hardcore worlds are always hard.
+	if level.Hardcore {
+		diff = difficulty.Hard
+	}
+
+	s.difficulty.Store(int32(diff))
 	s.world.BlockChanged = s.broadcastBlockChange
 	s.world.BlockEntityChanged = s.broadcastBlockEntityChange
 	s.world.Clock = s.gameTime.Load
@@ -187,7 +246,9 @@ func (s *Server) registerFeatures() {
 		s.registerClientLoading,
 		s.registerFallDamage,
 		s.registerVoid,
+		s.registerCramming,
 		s.registerHunger,
+		s.registerDifficulty,
 		s.registerItemUse,
 		s.registerConsumables,
 		s.registerEquipping,
@@ -196,8 +257,12 @@ func (s *Server) registerFeatures() {
 		s.registerAttack,
 		s.registerHealth,
 		s.registerRespawn,
+		s.registerGameRules,
+		s.registerTickControl,
+		s.registerDebugSamples,
 		s.registerGameTime,
 		s.registerBlockTicks,
+		s.registerRandomTicks,
 		s.registerItemEntities,
 		s.registerExperienceOrbs,
 		s.registerExperience,
@@ -207,6 +272,7 @@ func (s *Server) registerFeatures() {
 		s.registerVelocity,
 		s.registerEntityTracking,
 		s.registerKeepAlive,
+		s.registerIdleTimeout,
 		s.registerTabList,
 		s.registerServerData,
 		s.registerClientInformation,
@@ -218,6 +284,7 @@ func (s *Server) registerFeatures() {
 		s.registerGameModeCommand,
 		s.registerListCommand,
 		s.registerPregen,
+		s.registerStopCommand,
 		s.registerAutosave,
 	} {
 		register()
@@ -273,8 +340,17 @@ func (s *Server) Serve(ln net.Listener) error {
 	s.log.Info("Listening for connections", "address", ln.Addr().String(), "seed", s.level.Seed,
 		"generator", s.level.Generator, "online_mode", s.conf.OnlineMode)
 
+	s.nextTick.Store(time.Now().UnixNano())
 	s.wg.Add(1)
 	go s.tickLoop()
+
+	if s.conf.MaxTickTime > 0 {
+		s.wg.Add(1)
+		go s.watchdog(time.Duration(s.conf.MaxTickTime) * time.Millisecond)
+	}
+
+	s.startRcon()
+	s.startQuery()
 
 	for {
 		raw, err := ln.Accept()
@@ -322,6 +398,11 @@ func (s *Server) Shutdown() error {
 	s.shutdownOnce.Do(func() {
 		close(s.quit)
 
+		// The query and remote consoles read the player list as they answer,
+		// so they stop before it is locked.
+		s.rcon.close()
+		s.query.close()
+
 		s.mu.RLock()
 
 		if s.listener != nil {
@@ -335,24 +416,27 @@ func (s *Server) Shutdown() error {
 		s.mu.RUnlock()
 		s.wg.Wait()
 
-		s.level.GameTime = s.gameTime.Load()
-
-		err = errors.Join(s.world.Save(), s.store.SaveLevel(s.level), s.store.Close())
+		err = errors.Join(s.world.Save(), s.store.SaveLevel(s.levelData()), s.store.Close())
 		s.log.Info("Saved the world and stopped the server")
 	})
 
 	return err
 }
 
-// isOperator reports whether the named player may use restricted commands.
-func (s *Server) isOperator(name string) bool {
-	for _, op := range s.conf.Operators {
-		if strings.EqualFold(strings.TrimSpace(op), name) {
-			return true
-		}
-	}
+// levelData returns the world's metadata as it is now, for saving.
+func (s *Server) levelData() storage.LevelData {
+	level := s.level
+	level.GameTime = s.gameTime.Load()
+	level.ClockTicks = s.clock.Load()
+	level.DifficultyLocked = s.difficultyLocked.Load()
+	level.GameRules = s.rules.Save()
 
-	return false
+	return level
+}
+
+// currentDifficulty returns the world's difficulty.
+func (s *Server) currentDifficulty() difficulty.Difficulty {
+	return difficulty.Difficulty(s.difficulty.Load())
 }
 
 // onlinePlayers returns a snapshot of the players in the world.

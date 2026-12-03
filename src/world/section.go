@@ -5,12 +5,15 @@ import (
 	"main/src/protocol"
 )
 
-// Section is a 16x16x16 cube of blocks with its 4x4x4 biome cells.
+// Section is a 16x16x16 cube of blocks with its 4x4x4 biome cells. It
+// counts its blocks that aren't air, those holding fluids and those taking
+// random ticks.
 type Section struct {
-	blocks *Container
-	biomes *Container
-	nonAir int
-	fluids int
+	blocks  *Container
+	biomes  *Container
+	nonAir  int
+	fluids  int
+	ticking int
 }
 
 // NewSection builds a section from one block state per block, indexed
@@ -21,12 +24,12 @@ func NewSection(blocks, biomes []int32) *Section {
 		biomes: ContainerFromValues(Biomes, biomes),
 	}
 
-	last, air, fluid := int32(-1), false, false
+	last, air, fluid, ticking := int32(-1), false, false, false
 
 	for _, b := range blocks {
 		if b != last {
 			last = b
-			air, fluid = block.IsAir(block.StateID(b)), block.HasFluid(block.StateID(b))
+			air, fluid, ticking = block.IsAir(block.StateID(b)), block.HasFluid(block.StateID(b)), block.RandomlyTicks(block.StateID(b))
 		}
 
 		if !air {
@@ -35,6 +38,10 @@ func NewSection(blocks, biomes []int32) *Section {
 
 		if fluid {
 			s.fluids++
+		}
+
+		if ticking {
+			s.ticking++
 		}
 	}
 
@@ -58,6 +65,7 @@ func (s *Section) setBlock(x, y, z int, state block.StateID) block.StateID {
 	s.blocks.Set(i, int32(state))
 	s.nonAir += boolDelta(!block.IsAir(state)) - boolDelta(!block.IsAir(old))
 	s.fluids += boolDelta(block.HasFluid(state)) - boolDelta(block.HasFluid(old))
+	s.ticking += boolDelta(block.RandomlyTicks(state)) - boolDelta(block.RandomlyTicks(old))
 
 	return old
 }

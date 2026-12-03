@@ -3,21 +3,26 @@ package server
 import (
 	"math"
 
+	"main/src/gamerule"
 	"main/src/packet"
 	"main/src/physics"
 	"main/src/text"
 )
 
 // die kills a player whose health ran out, like vanilla's ServerPlayer.die:
-// the death message shows on its death screen and in everyone's chat, it
-// drops everything it carried and some of its experience unless it is a
-// spectator, and others see it fall over. The player stays dead until it
-// respawns.
+// the death message shows on its death screen and in everyone's chat while
+// the show_death_messages game rule is on, it drops everything it carried
+// and some of its experience unless it is a spectator or keep_inventory is
+// on, and others see it fall over. The player stays dead until it respawns.
 func (s *Server) die(p *Player, message text.Component) {
-	p.Send(&packet.PlayerCombatKill{PlayerID: p.EntityID, Message: message})
-	s.broadcast(&packet.SystemChat{Content: message})
+	if s.rules.Bool(gamerule.ShowDeathMessages) {
+		p.Send(&packet.PlayerCombatKill{PlayerID: p.EntityID, Message: message})
+		s.broadcast(&packet.SystemChat{Content: message})
+	} else {
+		p.Send(&packet.PlayerCombatKill{PlayerID: p.EntityID, Message: text.Text("")})
+	}
 
-	if p.GameMode() != packet.GameModeSpectator {
+	if p.GameMode() != packet.GameModeSpectator && !s.rules.Bool(gamerule.KeepInventory) {
 		s.dropInventory(p)
 
 		snap := p.snapshot()
@@ -34,7 +39,7 @@ func (s *Server) die(p *Player, message text.Component) {
 	p.Send(death)
 
 	p.mu.Lock()
-	p.combat.Recheck(s.gameTime.Load(), false)
+	p.combat.Recheck(s.tickCount.Load(), false)
 	p.deathLocation = &packet.GlobalPos{
 		Dimension: s.world.Dim.Name,
 		X:         int32(math.Floor(p.x)),

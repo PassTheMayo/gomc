@@ -7,10 +7,12 @@ import (
 	"main/src/attribute"
 	"main/src/entity"
 	"main/src/food"
+	"main/src/gamerule"
 	"main/src/inventory"
 	"main/src/item"
 	"main/src/packet"
 	"main/src/registry"
+	"main/src/storage"
 	"main/src/text"
 	"main/src/uuid"
 	"main/src/world"
@@ -50,8 +52,8 @@ func (s *session) play() {
 	}
 }
 
-// newPlayer creates the player of a session at its saved position, or at the
-// world spawn if it never played here before.
+// newPlayer creates the player of a session at its saved position, or near
+// the world spawn if it never played here before.
 func (s *Server) newPlayer(sess *session) *Player {
 	saved, found, err := s.store.LoadPlayer(sess.profile.ID)
 
@@ -60,23 +62,24 @@ func (s *Server) newPlayer(sess *session) *Player {
 	}
 
 	if !found {
-		saved = s.spawn
+		at := s.spawnPoint()
+		saved = storage.PlayerData{X: at.X, Y: at.Y, Z: at.Z, Yaw: s.spawn.Yaw, Pitch: s.spawn.Pitch, GameMode: -1, PreviousGameMode: -1}
 	}
 
 	p := &Player{
-		session:   sess,
-		Profile:   sess.profile,
-		EntityID:  s.nextEntityID.Add(1),
-		operator:  s.isOperator(sess.profile.Name),
-		x:         saved.X,
-		y:         saved.Y,
-		z:         saved.Z,
-		yaw:       saved.Yaw,
-		pitch:     saved.Pitch,
-		inventory: inventory.NewPlayer(),
-		health:    entity.NewHealth(maxHealth),
-		food:      food.New(),
-		loading:   clientLoadTicks,
+		session:    sess,
+		Profile:    sess.profile,
+		EntityID:   s.nextEntityID.Add(1),
+		permission: s.permissionLevel(sess.profile.Name),
+		x:          saved.X,
+		y:          saved.Y,
+		z:          saved.Z,
+		yaw:        saved.Yaw,
+		pitch:      saved.Pitch,
+		inventory:  inventory.NewPlayer(),
+		health:     entity.NewHealth(maxHealth),
+		food:       food.New(),
+		loading:    clientLoadTicks,
 
 		attributes:    attribute.NewMap(attribute.PlayerAttributes),
 		lastEquipment: make(map[item.EquipmentSlot]item.Stack),
@@ -93,9 +96,10 @@ func (s *Server) newPlayer(sess *session) *Player {
 		p.deathLocation = &packet.GlobalPos{Dimension: l.Dimension, X: l.X, Y: l.Y, Z: l.Z}
 	}
 
-	p.experience, p.syncExperience, p.levelUpTime = saved.Experience, true, s.gameTime.Load()
+	p.experience, p.syncExperience, p.levelUpTime = saved.Experience, true, s.tickCount.Load()
 
-	p.gameMode.Store(s.gameMode)
+	p.gameMode.Store(s.joinGameMode(saved.GameMode))
+	p.previousGameMode.Store(saved.PreviousGameMode)
 	p.inventory.Load(saved.HeldSlot, saved.Inventory)
 
 	radius := max(2, min(int(sess.clientInfo.ViewDistance), s.conf.ViewDistance))
@@ -105,6 +109,17 @@ func (s *Server) newPlayer(sess *session) *Player {
 	p.chunks = newChunkView(p, s.world, world.ChunkPosAt(saved.X, saved.Z), radius)
 
 	return p
+}
+
+// joinGameMode returns the game mode a player joins in, like vanilla's
+// calculateGameModeForNewPlayer: the one it left in, unless it has none or
+// force_game_mode makes everyone join in the configured game mode.
+func (s *Server) joinGameMode(saved int32) int32 {
+	if s.conf.ForceGameMode || saved < packet.GameModeSurvival || saved > packet.GameModeSpectator {
+		return s.gameMode
+	}
+
+	return saved
 }
 
 // spawnInfo describes the world a player spawns into, for the login and
@@ -119,7 +134,7 @@ func (s *Server) spawnInfo(p *Player) packet.SpawnInfo {
 		Dimension:        s.world.Dim.Name,
 		HashedSeed:       s.hashedSeed,
 		GameMode:         p.GameMode(),
-		PreviousGameMode: -1,
+		PreviousGameMode: p.previousGameMode.Load(),
 		Flat:             s.level.Generator == worldgen.NameFlat,
 		DeathLocation:    deathLocation,
 		SeaLevel:         int32(s.world.Dim.SeaLevel),
@@ -143,11 +158,14 @@ func (s *Server) join(p *Player) {
 
 	p.Send(&packet.Login{
 		EntityID:           p.EntityID,
+		Hardcore:           s.level.Hardcore,
 		Dimensions:         []string{s.world.Dim.Name},
 		MaxPlayers:         int32(s.conf.MaxPlayers),
 		ViewDistance:       int32(s.conf.ViewDistance),
 		SimulationDistance: int32(s.conf.SimulationDistance),
-		ShowDeathScreen:    true,
+		ReducedDebugInfo:   s.rules.Bool(gamerule.ReducedDebugInfo),
+		ShowDeathScreen:    !s.rules.Bool(gamerule.ImmediateRespawn),
+		LimitedCrafting:    s.rules.Bool(gamerule.LimitedCrafting),
 		Spawn:              s.spawnInfo(p),
 		OnlineMode:         s.conf.OnlineMode,
 	})

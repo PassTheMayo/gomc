@@ -4,6 +4,8 @@ import (
 	"sync"
 	"sync/atomic"
 	"time"
+
+	"main/src/world"
 )
 
 // scheduler runs features' periodic tasks on the game loop, in registration
@@ -17,16 +19,32 @@ type scheduledTask struct {
 	run      func(t *tick)
 }
 
-// tick is the state shared by every task in one game tick.
+// tick is the state shared by every task in one game tick. running reports
+// whether the tick runs the game; while /tick freezes it, only players are
+// simulated. centers holds the chunks the game is simulated around, those
+// of the players, and distance how far around them, in chunks.
 type tick struct {
-	number  int64
-	now     time.Time
-	players []*Player
+	number   int64
+	now      time.Time
+	players  []*Player
+	running  bool
+	centers  []world.ChunkPos
+	distance int
 }
 
 // every runs a task on the game loop every interval ticks.
 func (s *scheduler) every(interval int64, run func(t *tick)) {
 	s.tasks = append(s.tasks, scheduledTask{interval: interval, run: run})
+}
+
+// simulate runs a task that simulates the world, rather than players, on
+// every tick that runs the game.
+func (s *scheduler) simulate(run func(t *tick)) {
+	s.every(1, func(t *tick) {
+		if t.running {
+			run(t)
+		}
+	})
 }
 
 // everyAsync runs a task in the background every interval ticks, for work

@@ -5,6 +5,7 @@ import (
 
 	"main/src/damage"
 	"main/src/difficulty"
+	"main/src/gamerule"
 	"main/src/packet"
 	"main/src/physics"
 	"main/src/text"
@@ -54,7 +55,7 @@ func (s *Server) registerHealth() {
 func (s *Server) tickHealth(p *Player) {
 	p.mu.Lock()
 	animationEnded := p.health.Tick()
-	p.combat.Recheck(s.gameTime.Load(), !p.health.Dead())
+	p.combat.Recheck(s.tickCount.Load(), !p.health.Dead())
 
 	if p.lastHurtByMemory > 0 {
 		p.lastHurtByMemory--
@@ -91,7 +92,7 @@ func (s *Server) hurt(p *Player, source damage.Source, amount float32) bool {
 	invulnerable := isInvulnerable(p.GameMode())
 
 	if source.ScalesWithDifficulty() {
-		amount = scaleByDifficulty(amount, s.difficulty)
+		amount = scaleByDifficulty(amount, s.currentDifficulty())
 	}
 
 	if math.IsNaN(float64(amount)) || math.IsInf(float64(amount), 0) {
@@ -104,7 +105,7 @@ func (s *Server) hurt(p *Player, source damage.Source, amount float32) bool {
 
 	p.mu.Lock()
 
-	if !p.loaded() || p.health.Dead() || invulnerable && !source.Is(damage.TagBypassesInvulnerability) {
+	if !p.loaded() || p.health.Dead() || invulnerable && !source.Is(damage.TagBypassesInvulnerability) || !s.canHurt(source) {
 		p.mu.Unlock()
 		return false
 	}
@@ -130,7 +131,7 @@ func (s *Server) hurt(p *Player, source damage.Source, amount float32) bool {
 			location = damage.FallWater
 		}
 
-		p.combat.Record(source, taken, location, p.fallDistance, s.gameTime.Load())
+		p.combat.Record(source, taken, location, p.fallDistance, s.tickCount.Load())
 		p.health.Damage(taken)
 	}
 
@@ -197,6 +198,36 @@ func (s *Server) hurt(p *Player, source damage.Source, amount float32) bool {
 		s.die(p, message)
 	case full:
 		s.playSound(pos, hurtSounds[source.Type.Effects], packet.SoundSourcePlayers, 1, voicePitch(), p)
+	}
+
+	return true
+}
+
+// damageRules holds the game rules that spare players kinds of damage when
+// they are off, by the damage type tag they cover.
+var damageRules = []struct {
+	tag  string
+	rule *gamerule.Rule
+}{
+	{damage.TagIsDrowning, gamerule.DrowningDamage},
+	{damage.TagIsFall, gamerule.FallDamage},
+	{damage.TagIsFire, gamerule.FireDamage},
+	{damage.TagIsFreezing, gamerule.FreezeDamage},
+}
+
+// canHurt reports whether the game rules let damage from a source hurt
+// players, like vanilla's Player.isInvulnerableTo and canHarmPlayer: the
+// damage rules spare players their kind of damage, and with pvp off other
+// players can't hurt them.
+func (s *Server) canHurt(source damage.Source) bool {
+	for _, r := range damageRules {
+		if source.Is(r.tag) && !s.rules.Bool(r.rule) {
+			return false
+		}
+	}
+
+	if a := source.Attacker; a != nil && a.Player && !s.rules.Bool(gamerule.PvP) {
+		return false
 	}
 
 	return true

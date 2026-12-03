@@ -15,6 +15,23 @@ import (
 	"main/src/uuid"
 )
 
+// Out-of-range difficulties wrap around and unknown game modes read as
+// survival, like vanilla's codecs.
+func TestDifficultyAndGameModeIDs(t *testing.T) {
+	w := protocol.NewWriter()
+	w.VarInt(5)
+
+	var d ChangeDifficulty
+	d.Decode(protocol.NewReader(w.Bytes()))
+
+	var g ChangeGameMode
+	g.Decode(protocol.NewReader(w.Bytes()))
+
+	if d.Difficulty != 1 || g.GameMode != GameModeSurvival {
+		t.Fatalf("decoded difficulty %d and game mode %d", d.Difficulty, g.GameMode)
+	}
+}
+
 func TestRoundTrip(t *testing.T) {
 	id := uuid.New()
 	prof := profile.GameProfile{ID: id, Name: "Steve", Properties: []profile.Property{
@@ -76,6 +93,12 @@ func TestRoundTrip(t *testing.T) {
 			&Chat{Message: "hello", Timestamp: 1700000000000, Salt: -3, LastSeen: LastSeenUpdate{Offset: 2, Acknowledged: [3]byte{1, 0, 8}, Checksum: 7}},
 			&Chat{Message: "signed", Signature: make([]byte, 256)},
 			&ClientCommand{Action: ClientCommandRespawn},
+			&ClientCommand{Action: ClientCommandRequestGameRuleValues},
+			&ChangeDifficulty{Difficulty: 3},
+			&LockDifficulty{Locked: true},
+			&ChangeGameMode{GameMode: GameModeSpectator},
+			&DebugSubscriptionRequest{Subscriptions: []int32{DebugSubscriptionTickTime, 5}},
+			&SetGameRule{Entries: []GameRuleValue{{Rule: "minecraft:keep_inventory", Value: "true"}, {Rule: "minecraft:random_tick_speed", Value: "5"}}},
 			&UseItem{Hand: HandOff, Sequence: 4, Yaw: -90, Pitch: 12.5},
 			&ChunkBatchReceived{DesiredChunksPerTick: 12.5},
 			&MovePlayerPos{X: 1, Y: 2, Z: 3, MoveFlags: MoveFlags{OnGround: true}},
@@ -185,6 +208,13 @@ func TestRoundTrip(t *testing.T) {
 			&PlayerCombatKill{PlayerID: 9, Message: text.Translatable("death.attack.outOfWorld", steve)},
 			&Respawn{Spawn: SpawnInfo{Dimension: "minecraft:overworld", GameMode: GameModeSurvival, PreviousGameMode: -1, SeaLevel: 63}},
 			&EntityEvent{EntityID: 9, Event: EntityEventDeath},
+			&EntityEvent{EntityID: 9, Event: EntityEventPermissionLevel + 4},
+			&ChangeDifficultyUpdate{Difficulty: 2, Locked: true},
+			&TickingState{TickRate: 2.5, Frozen: true},
+			&TickingStep{Steps: 100},
+			&GameRuleValues{Values: []GameRuleValue{{Rule: "minecraft:pvp", Value: "false"}}},
+			&DebugSample{Sample: []int64{50000000, 1000, -1, 0}, Type: DebugSampleTickTime},
+			&GameEvent{Event: GameEventImmediateRespawn, Value: 1},
 			&SetEntityData{EntityID: 9, Values: []EntityDataValue{
 				{Index: DataLivingFlags, Type: DataTypeByte, Byte: LivingUsingItem | LivingOffHand},
 				{Index: DataHealth, Type: DataTypeFloat, Float: 19.5},

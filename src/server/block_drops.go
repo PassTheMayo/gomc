@@ -5,6 +5,7 @@ import (
 
 	"main/src/block"
 	"main/src/enchantment"
+	"main/src/gamerule"
 	"main/src/item"
 	"main/src/loot"
 	"main/src/packet"
@@ -39,9 +40,14 @@ func (s *Server) dropBlockLoot(pos packet.BlockPos, state block.StateID, tool it
 
 // dropBlockExperience drops the experience a harvested block gives, like
 // vanilla's tryDropExperience: enchantments like silk touch change it, unless
-// the block's is fixed, as a spawner's is. It runs with the world's blocks
+// the block's is fixed, as a spawner's is. Like the items, it drops only
+// while the block_drops game rule is on. It runs with the world's blocks
 // locked.
 func (s *Server) dropBlockExperience(pos block.Pos, state block.StateID, tool item.Stack) {
+	if !s.rules.Bool(gamerule.BlockDrops) {
+		return
+	}
+
 	xp, enchantable := block.Experience(state, s.blocks.rand)
 
 	if enchantable {

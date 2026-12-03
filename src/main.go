@@ -1,12 +1,15 @@
 package main
 
 import (
+	"bufio"
 	"errors"
+	"fmt"
 	"log/slog"
 	"os"
 	"os/signal"
 	"syscall"
 
+	"main/src/command"
 	"main/src/config"
 	"main/src/server"
 	"main/src/worldgen"
@@ -40,6 +43,16 @@ func main() {
 		panic(errors.New("world.generator must be terrain or flat"))
 	}
 
+	if conf.OpPermissionLevel < command.LevelAll || conf.OpPermissionLevel > command.LevelOwners {
+		panic(errors.New("op_permission_level must be between 0 and 4"))
+	}
+
+	for _, op := range conf.Operators {
+		if op.Level < command.LevelAll || op.Level > command.LevelOwners {
+			panic(fmt.Errorf("operator %s must have a level between 1 and 4", op.Name))
+		}
+	}
+
 	// Open the world and prepare the spawn area.
 	srv, err := server.New(conf, log)
 
@@ -55,9 +68,22 @@ func main() {
 		}
 	}()
 
+	// Run commands typed into the console, like vanilla's console handler.
+	go func() {
+		scanner := bufio.NewScanner(os.Stdin)
+
+		for scanner.Scan() {
+			srv.RunConsoleCommand(scanner.Text())
+		}
+	}()
+
 	signals := make(chan os.Signal, 1)
 	signal.Notify(signals, os.Interrupt, syscall.SIGTERM)
-	<-signals
+
+	select {
+	case <-signals:
+	case <-srv.Stopping():
+	}
 
 	log.Info("Shutting down")
 

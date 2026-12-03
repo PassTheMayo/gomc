@@ -7,8 +7,24 @@ compression_threshold: 256
 view_distance: 10
 simulation_distance: 10
 game_mode: creative
+force_game_mode: false
+difficulty: easy
+hardcore: false
+player_idle_timeout: 0
+spawn_protection: 16
+max_tick_time: 60000
 operators: []
+op_permission_level: 4
+broadcast_console_to_ops: true
 server_links: []
+query:
+  enabled: false
+  port: 25565
+rcon:
+  enabled: false
+  port: 25575
+  password: ""
+  broadcast_to_ops: true
 world:
   directory: world
   seed: 0

@@ -17,7 +17,7 @@ import (
 func survivalConfig(t *testing.T) *config.Config {
 	conf := testConfig(t.TempDir())
 	conf.GameMode = "survival"
-	conf.Operators = []string{"alice"}
+	conf.Operators = operators("alice")
 	conf.World.Generator = worldgen.NameFlat
 
 	return conf
@@ -124,7 +124,7 @@ func TestConsumeRemaindersAndEffects(t *testing.T) {
 		t.Fatalf("chorus fruit cooldown %+v", cooldown)
 	}
 
-	if !p.onCooldown(chorus, srv.gameTime.Load()) {
+	if !p.onCooldown(chorus, srv.tickCount.Load()) {
 		t.Fatal("chorus fruit isn't on cooldown")
 	}
 

@@ -347,11 +347,18 @@ func (p *SetEntityData) Decode(r *protocol.Reader) {
 }
 
 // Entity events, which play an animation or effect of an entity.
+// EntityEventReducedDebugInfo and EntityEventFullDebugInfo, sent to a
+// player about itself, hide or show coordinates in its debug screen, and
+// EntityEventPermissionLevel plus a level from 0 to 4 tells it its
+// permission level.
 const (
-	EntityEventDeath           int8 = 3
-	EntityEventUseItemComplete int8 = 9
-	EntityEventTeleport        int8 = 46
-	EntityEventPoof            int8 = 60
+	EntityEventDeath            int8 = 3
+	EntityEventUseItemComplete  int8 = 9
+	EntityEventReducedDebugInfo int8 = 22
+	EntityEventFullDebugInfo    int8 = 23
+	EntityEventPermissionLevel  int8 = 24
+	EntityEventTeleport         int8 = 46
+	EntityEventPoof             int8 = 60
 )
 
 // EntityEventItemBroke holds the entity events that show an item in an

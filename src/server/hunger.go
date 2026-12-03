@@ -5,6 +5,7 @@ import (
 
 	"main/src/damage"
 	"main/src/food"
+	"main/src/gamerule"
 )
 
 // registerHunger makes players hungry as they jump, sprint, swim, mine and
@@ -21,10 +22,10 @@ func (s *Server) registerHunger() {
 }
 
 // tickHunger advances a player's hunger by a tick, like vanilla's
-// FoodData.tick, with natural regeneration on as the game rule is by default.
+// FoodData.tick.
 func (s *Server) tickHunger(p *Player) {
 	p.mu.Lock()
-	heal, starve := p.food.Tick(s.difficulty, true, p.health.Current, p.health.Max)
+	heal, starve := p.food.Tick(s.currentDifficulty(), s.rules.Bool(gamerule.NaturalHealthRegeneration), p.health.Current, p.health.Max)
 	p.health.Heal(heal)
 	p.mu.Unlock()
 

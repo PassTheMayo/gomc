@@ -14,6 +14,10 @@ var (
 	waterSource   StateID
 	cobweb        StateID
 	bambooSapling *Block
+
+	// randomTicking holds, by state, whether the state takes random ticks,
+	// which the world asks of every random block it picks.
+	randomTicking []bool
 )
 
 func initStates() {
@@ -22,6 +26,15 @@ func initStates() {
 	waterSource = MustParse("water[level=0]")
 	cobweb = MustParse("cobweb")
 	bambooSapling = byName["minecraft:bamboo_sapling"]
+
+	randomTicking = make([]bool, StateCount())
+
+	for _, b := range blocks {
+		for i := range b.StateCount {
+			s := b.FirstState + StateID(i)
+			randomTicking[s] = b.hooks.randomlyTicks(b, s)
+		}
+	}
 }
 
 // FluidState returns the fluid block a state holds, which is what it leaves

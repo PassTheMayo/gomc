@@ -94,7 +94,8 @@ func (p *PlayerCombatKill) Decode(r *protocol.Reader) {
 
 // Client commands sent in ClientCommand.Action.
 const (
-	ClientCommandRespawn int32 = 0
+	ClientCommandRespawn               int32 = 0
+	ClientCommandRequestGameRuleValues int32 = 2
 )
 
 // ClientCommand asks the server to respawn the player, or for its statistics

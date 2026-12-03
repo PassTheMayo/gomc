@@ -21,7 +21,7 @@ func (s *Server) registerArmSwing() {
 // already shows the swings it predicts.
 func (s *Server) swingArm(p *Player, hand int32, animation item.SwingAnimation) {
 	p.mu.Lock()
-	started := p.swing.Start(s.gameTime.Load(), animation.Duration)
+	started := p.swing.Start(s.tickCount.Load(), animation.Duration)
 	p.mu.Unlock()
 
 	if started {
